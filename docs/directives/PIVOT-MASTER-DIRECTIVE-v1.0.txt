@@ -1,0 +1,1896 @@
+Document: Lumen Premium Player Pivot — Grok Bot Master Directive v1.0
+
+LUMEN PREMIUM PLAYER PIVOT
+
+Grok Bot Master Directive v1.0
+
+기준일: 2026-11-06
+대상 저장소: scarlel96-design/desktop-media-player
+
+현재 확인 기준:
+
+작업 기준 브랜치: fix/gpupolicy-03-20261105
+기준 commit: 4ee4b6ccecc3268c54802fbdb07bfbe3d6bd49b8
+main: 003430ab4563c61cb511e25167166611f16395ff
+기준 브랜치는 main보다 35 commits 앞섬
+Open PR: 0
+GitHub Actions: 없음
+최신 commit GitHub status check: 없음
+main branch protection: 없음
+Windows 실기 검증 부채 존재
+KI-027 High Open
+KI-031 Medium Open
+Soft ≠ Windows PASS
+Diagnostic PASS ≠ Product PASS
+Visual implementation ≠ Visual PASS
+
+이 상태는 작업 시작 시 다시 확인한다.
+
+상태가 변경됐으면 최신 사실을 우선한다.
+
+
+1. 최상위 목표
+
+Lumen을 단순한 개인용 플레이어로 만들지 않는다.
+
+최종 목표는 다음과 같다.
+
+Windows에서 사용할 수 있는 최상위권 프리미엄 데스크톱 미디어 플레이어.
+
+
+
+평가 기준은 기능 개수가 아니다.
+
+다음 여섯 가지를 최우선 품질 축으로 사용한다.
+
+Playback correctness
+Playback stability
+Video and audio fidelity
+Performance and resource efficiency
+Lumen UI/UX quality
+Release and distribution trust
+
+기능을 많이 넣는 것보다 기본 재생이 완벽한 것을 우선한다.
+
+
+2. 기존 방향 변경 선언
+
+이 지시서부터 작업 방향을 변경한다.
+
+기존의 다음 패턴을 중단한다.
+
+Atomic 수 증가 자체를 진척으로 판단
+기능 추가를 완성도 향상으로 판단
+Soft Close를 실제 품질 PASS로 확대 해석
+한 번의 로컬 테스트 결과를 제품 품질로 일반화
+경쟁 제품 기능을 그대로 체크리스트화
+UI를 기능 구현 후 마지막에 다듬기
+장기간 main에서 분리된 작업 브랜치 누적
+Windows 실검증 없이 안정성 문제 종료
+사용량 정지 중 반복 Routine으로 사용량 소모
+작은 Atomic마다 사용자 Windows 테스트 요청
+수치 없는 “빠르다”, “부드럽다”, “최적화됐다” 표현
+
+새 기준은 다음과 같다.
+
+Evidence → Gate → Merge → Next.
+
+
+
+
+3. 제품 철학
+
+Lumen의 기본 철학은 유지한다.
+
+영상은 무대, UI는 조명.
+
+
+
+UI는 영상을 방해하지 않는다.
+
+UI 자체를 과시하지 않는다.
+
+그러나 UI를 단순하게 만든다는 뜻은 아니다.
+
+다음 세부 품질을 높은 수준으로 구현한다.
+
+optical alignment
+typography hierarchy
+predictable state feedback
+consistent spacing
+consistent icon geometry
+precise hit targets
+controlled motion
+keyboard parity
+accessibility
+high-DPI precision
+fullscreen consistency
+minimal visual noise
+
+Apple, Microsoft, Samsung, GNOME, KDE, IINA, Infuse 등의 원칙을 참고한다.
+
+외형을 복제하지 않는다.
+
+Lumen은 독립 디자인 시스템으로 유지한다.
+
+
+4. 지원 플랫폼 정책 변경
+
+현재 기술 스택은 .NET 10 / WPF / Windows x64이다.
+
+Windows 7과 Windows 8.1 지원을 목표로 하지 않는다.
+
+.NET 10의 공식 지원 범위와 충돌하기 때문이다.
+
+우선 지원 범위:
+
+현재 지원 중인 Windows 11 x64
+필요 시 Windows 10 LTSC/Enterprise 호환성 Tier
+ARM64는 별도 미래 Gate
+
+Windows 7/8/8.1 테스트는 중단한다.
+
+Windows 10 일반 소비자 버전 지원도 자동으로 약속하지 않는다.
+
+지원 범위 확대는 별도 제품 결정으로 한다.
+
+
+5. 전체 우선순위
+
+모든 Bot은 다음 우선순위를 따른다.
+
+P0 — 제품 정확성 및 고위험 안정성
+
+KI-027 frame-drop
+KI-031 seek latency / SEEKPOL
+crash / hang / deadlock
+shutdown / Dispose race
+render path correctness
+HW decode fallback correctness
+EOF / replay correctness
+audio/video sync
+
+P0가 실패하면 시각적 개선은 Release Gate를 통과하지 못한다.
+
+
+P1 — 자동 검증 기반
+
+다음 작업은 P0와 병렬로 진행한다.
+
+GitHub Actions
+Windows Release build
+automated unit tests
+DIAG build
+deterministic test data
+artifact retention
+benchmark result format
+branch protection 준비
+PR validation
+
+CI 구축을 몇 달 뒤로 미루지 않는다.
+
+현재 코드 규모에서는 지금 도입하는 것이 가장 싸다.
+
+
+P2 — Lumen 구조 및 Visual Foundation
+
+P0를 방해하지 않는 범위에서 병렬 진행한다.
+
+현재 존재하는 다음 자산을 폐기하지 않는다.
+
+Lumen.Tokens.Shared.xaml
+Lumen.Colors.Dark.xaml
+Lumen.Colors.Light.xaml
+Lumen.Icons.xaml
+Controls.xaml
+LumenSeekSlider
+LumenVolumeSlider
+LumenIconButton
+
+새 작업은 “디자인 시스템 생성”이 아니다.
+
+다음 작업이다.
+
+Lumen Foundation hardening.
+
+
+
+
+P3 — Premium video/audio fidelity
+
+P0 안정화 이후 본격 구현한다.
+
+HDR
+color management
+scaling
+tone mapping
+output bit depth
+display refresh interaction
+audio output fidelity
+subtitle fidelity
+
+
+P4 — Premium differentiation
+
+다음 항목은 제품 코어가 안정된 뒤 진행한다.
+
+Dynamic Sound
+advanced scene preview
+advanced chapter UX
+premium playback statistics
+smart playback assistance
+advanced library functionality
+extensibility
+
+
+6. 작업 기간 단축 원칙
+
+완성 기간 단축은 테스트를 생략해서 달성하지 않는다.
+
+병목을 제거해서 달성한다.
+
+다음 정책을 적용한다.
+
+6.1 병렬 Track 사용
+
+항상 최대 4개 Track까지만 병렬 진행한다.
+
+Track A — Playback Stability
+
+담당:
+
+수석 엔지니어 봇
+구현 봇
+성능 최적화 봇
+검증 봇
+
+주 작업:
+
+KI-027
+KI-031
+GPU
+Seek
+Sync
+lifecycle
+
+
+Track B — CI / Evidence
+
+담당:
+
+빌드 봇
+검증 봇
+비서 봇
+
+주 작업:
+
+GitHub Actions
+build/test automation
+artifact/evidence
+benchmark formatting
+PR gate
+
+
+Track C — Lumen Foundation
+
+담당:
+
+UI/UX 봇
+구현 봇
+검수 봇
+
+주 작업:
+
+ResourceDictionary 정리
+Legacy token 제거
+control template 완성
+MainWindow 구조 분리
+visual snapshot framework
+
+
+Track D — Research
+
+담당:
+
+기술조사 봇
+성능 최적화 봇
+수석 엔지니어 봇
+
+주 작업:
+
+mpv
+libplacebo
+competitor
+Render API
+HDR
+audio
+Dynamic Sound
+
+Track D는 원칙적으로 production 코드를 변경하지 않는다.
+
+PoC는 별도 branch에서 수행한다.
+
+
+7. Windows 테스트 요청 정책
+
+사용자에게 Atomic마다 실행을 요청하지 않는다.
+
+Windows 검증은 Batch로 묶는다.
+
+예:
+
+Windows Validation Batch W1
+
+KI-027
+KI-031
+KI-022
+KI-024
+KI-026
+KI-028
+KI-029
+
+관련 Soft 작업을 모은다.
+
+한 번의 테스트 세션에서 검증한다.
+
+각 항목은 별도 PASS/FAIL을 기록한다.
+
+한 항목 실패가 다른 항목의 증거를 무효화하지 않는다.
+
+
+8. KI-027 처리 방향
+
+KI-027은 현재 최고 우선순위다.
+
+현재 SoT 가설을 그대로 사실로 취급하지 않는다.
+
+기존 근거:
+
+gpu-next
+d3d11va
+60 fps source
+약 59.95 Hz display
+decoder drop 0
+vo drop 0
+render budget overrun 관찰
+cscale Lanczos 관련 성능 가설
+A5-b 완화 결과
+GPU selection 가설
+
+다음 단계에서 실제 Windows에서 재확인한다.
+
+필수 수집값:
+
+source codec
+source dimensions
+source fps
+display refresh
+actual VO
+actual gpu-context
+actual hwdec-current
+actual adapter
+render timing
+application frame-drop counter
+decoder drop
+vo drop
+CPU
+GPU engine usage
+GPU memory
+process working set
+
+다음 비교를 동일 환경에서 수행한다.
+
+baseline
+cscale policy
+default GPU
+high-performance GPU
+software decode fallback
+D3D11 hardware decode
+
+변수는 한 번에 하나씩 변경한다.
+
+실제 Windows 결과 없이 KI-027을 Close하지 않는다.
+
+
+9. KI-031 / Seek 정책 변경
+
+현재 확인된 핵심 차이:
+
+4K AV1 exact seek p90 약 976 ms
+keyframe seek p90 약 79 ms
+
+이를 이용해 Seek UX를 재설계한다.
+
+사용자 인터랙션 Seek와 정밀 Seek를 분리한다.
+
+Interactive Seek
+
+사용 예:
+
+키보드 ± seek
+timeline dragging
+반복 seek
+
+목표:
+
+즉각적인 사용자 반응.
+
+
+
+keyframe 기반 빠른 seek를 우선 검토한다.
+
+
+Precision Seek
+
+사용 예:
+
+정확한 위치 확정
+chapter exact position
+특정 API 작업
+
+정밀성이 필요한 경우만 exact를 사용한다.
+
+
+금지
+
+모든 Seek를 무조건 exact로 통일하지 않는다.
+
+모든 Seek를 무조건 keyframe으로 통일하지 않는다.
+
+행동별 정책을 정의한다.
+
+SEEKPOL 산출물에는 반드시 다음 표가 있어야 한다.
+
+Operation Precision Reason
+Keyboard seek TBD
+Timeline drag preview TBD
+Timeline commit TBD
+Resume TBD
+Chapter TBD
+API absolute seek TBD
+
+Windows Validation 후 확정한다.
+
+
+10. Playback Architecture 개선
+
+현재 구조의 큰 방향은 유지한다.
+
+Shell
+ ↓
+PlaybackFacade
+ ↓
+IPlaybackEngine
+ ↓
+MpvPlaybackEngine
+ ↓
+libmpv
+
+이 경계를 깨지 않는다.
+
+Shell에서 직접 mpv API를 호출하지 않는다.
+
+
+11. MainWindow 구조 부채
+
+현재 MainWindow.xaml.cs는 약 2,650줄이다.
+
+대규모 MVVM rewrite를 시작하지 않는다.
+
+Big-bang rewrite는 금지한다.
+
+대신 behavior-preserving extraction을 수행한다.
+
+후보:
+
+MainWindow
+├─ PlaybackCommands
+├─ TimelineInteraction
+├─ VolumeInteraction
+├─ PlaylistInteraction
+├─ TrackInteraction
+├─ FullscreenController
+├─ ChromeController
+├─ OsdController
+└─ WindowStateController
+
+규칙:
+
+사용자 동작 변경 금지
+PlaybackFacade 경계 유지
+한 번에 한 책임만 추출
+추출 전/후 테스트 동일
+UI visual change 금지
+
+목표는 줄 수 감소 자체가 아니다.
+
+변경 영향 범위를 줄이는 것이 목적이다.
+
+
+12. MpvPlaybackEngine 구조 부채
+
+현재 MpvPlaybackEngine.cs도 약 1,400줄이다.
+
+다음 책임을 계속 외부 클래스로 분리한다.
+
+이미 분리된 예:
+
+GpuAdapterPolicy
+GpuAdapterProbe
+CscalePolicy
+DiagMpvOptions
+
+추가 후보:
+
+Seek policy
+VO initialization policy
+GPU fallback state
+playback metrics collector
+event translation
+lifecycle state
+render diagnostics
+
+단, 엔진 추상화를 과도하게 만들지 않는다.
+
+libmpv wrapper 전체를 새로 작성하지 않는다.
+
+
+13. Render Architecture 연구 Track 신설
+
+현재 VideoHwndHost + native HWND embedding은 당장 제거하지 않는다.
+
+현재 Production baseline으로 유지한다.
+
+그러나 장기 Premium UI를 위해 별도 R&D를 시작한다.
+
+작업명:
+
+RND-RENDERAPI-D3D11
+
+목표:
+
+mpv D3D11 Render API가 Lumen에 실질적 이득을 주는지 확인.
+
+
+
+비교 대상:
+
+Current
+
+wid + VideoHwndHost
+
+Candidate
+
+mpv_render_context + D3D11
+
+검증 항목:
+
+first frame
+frame timing
+GPU copy
+CPU
+GPU
+memory
+HDR path
+10-bit path
+resize
+fullscreen
+monitor move
+DPI
+subtitle
+OSD
+WPF composition
+overlay capability
+shutdown
+device lost
+GPU switching
+
+Render API는 별도 render thread를 사용한다.
+
+일반 libmpv command thread와 섞지 않는다.
+
+Deadlock 가능성을 검증한다.
+
+
+Render API 채택 조건
+
+다음 조건을 모두 만족해야 한다.
+
+기존 재생 안정성 이상
+KI-027 악화 없음
+first-frame regression 없음
+resize 안정
+fullscreen 안정
+device-loss recovery 가능
+overlay 자유도 개선
+유지보수 비용 허용 가능
+
+조건을 만족하지 못하면 현재 HWND 구조를 유지한다.
+
+연구 실패도 정상 결과다.
+
+
+14. WPF Airspace 정책
+
+현재 HwndHost를 사용하는 동안 다음 규칙을 적용한다.
+
+영상 HWND 위에 WPF overlay가 정상적으로 합성된다고 가정하지 않는다.
+
+다음 기능은 반드시 실제 화면으로 검증한다.
+
+spinner
+OSD
+subtitle UI
+hover overlay
+flyout
+fullscreen chrome
+context menu
+
+필요하면 별도 top-level popup 또는 비중첩 layout을 사용한다.
+
+ZIndex만 올려서 해결하려 하지 않는다.
+
+
+15. Lumen Foundation 방향 변경
+
+현재 Lumen token 기반은 이미 존재한다.
+
+따라서 새 Foundation 작업은 다음 목표를 갖는다.
+
+15.1 Legacy 제거
+
+다음 종류의 리소스를 점진적으로 제거한다.
+
+Lumen.Legacy.*
+
+새 semantic token으로 교체한다.
+
+예:
+
+Lumen.Surface.Window
+Lumen.Surface.Chrome
+Lumen.Surface.Raised
+
+Lumen.Text.Primary
+Lumen.Text.Secondary
+Lumen.Text.Tertiary
+
+Lumen.Control.Hover
+Lumen.Control.Pressed
+Lumen.Control.Disabled
+
+Lumen.Track.Rail
+Lumen.Track.Buffer
+Lumen.Track.Progress
+
+한 Atomic에서 모든 Legacy를 제거하지 않는다.
+
+
+15.2 Component State Matrix
+
+각 주요 컨트롤은 다음 상태를 명시한다.
+
+Rest
+Hover
+Pressed
+Focused
+Disabled
+Selected
+Active
+Loading
+Error
+
+ControlTemplate에 누락 상태가 있으면 Visual Gate 실패다.
+
+
+16. Visual Gate
+
+Visual Gate는 코드를 보고 PASS하지 않는다.
+
+스크린샷 증거가 필요하다.
+
+기본 Matrix:
+
+DPI
+
+100%
+125%
+150%
+200%
+
+Theme
+
+Dark
+Light
+
+Window
+
+normal
+maximized
+fullscreen
+minimum supported size
+
+State
+
+idle
+playing
+paused
+opening
+seeking
+playlist open
+track flyout open
+error
+
+최소 대표 Matrix를 만든다.
+
+모든 조합을 매번 찍을 필요는 없다.
+
+변경 영향 기준으로 선택한다.
+
+
+17. Visual Regression
+
+Lumen Visual Gate에 screenshot diff를 도입한다.
+
+다음 항목을 자동 또는 반자동 비교한다.
+
+control position
+size
+spacing
+clipping
+text overflow
+icon geometry
+theme regression
+DPI regression
+
+Pixel-perfect diff만 사용하지 않는다.
+
+Font rasterization 차이를 허용하는 tolerance를 둔다.
+
+
+18. 접근성
+
+프리미엄은 외관만 의미하지 않는다.
+
+다음 항목을 Release Gate에 포함한다.
+
+Tab navigation
+logical focus order
+keyboard-only operation
+focus indication
+AutomationProperties
+Narrator basic operation
+High Contrast
+tooltip parity
+no focus hijacking
+
+KI-028은 이 영역에 포함한다.
+
+Space가 focused button을 임의 실행하는 문제를 정확히 해결한다.
+
+
+19. Premium Video Track
+
+안정성 완료 후 다음 순서로 진행한다.
+
+VIDEO-1 Renderer baseline
+
+현재 mpv 옵션을 실제 runtime property와 비교한다.
+
+설정값과 실제 사용값을 혼동하지 않는다.
+
+확인:
+
+current-vo
+current-gpu-context
+hwdec-current
+pixel format
+display fps
+source fps
+
+
+VIDEO-2 Scaling
+
+Lanczos를 항상 최고 품질로 가정하지 않는다.
+
+GPU budget에 따라 품질 정책을 결정한다.
+
+다음 조건을 평가한다.
+
+source resolution
+output resolution
+scale direction
+chroma subsampling
+GPU capability
+frame budget
+
+Quality preset은 실제 benchmark 결과로 정의한다.
+
+
+VIDEO-3 HDR / Color
+
+별도 연구 후 구현한다.
+
+검토 대상:
+
+HDR10
+SDR→HDR 여부
+HDR→SDR tone mapping
+BT.2020
+PQ
+scRGB
+10-bit
+ICC profile
+gamut mapping
+target peak
+monitor HDR state
+
+libplacebo 기능을 우선 조사한다.
+
+Windows desktop HDR 상태와 mpv output path의 관계를 검증한다.
+
+HDR 여부를 UI label만 보고 판단하지 않는다.
+
+
+VIDEO-4 Dolby Vision
+
+지원 가능성을 조사한다.
+
+지원한다고 광고하기 전에 실제 profile matrix를 검증한다.
+
+지원되지 않는 profile은 명시한다.
+
+
+20. Premium Audio Track
+
+Dynamic Sound보다 먼저 기본 audio fidelity를 완성한다.
+
+순서:
+
+output device enumeration
+WASAPI baseline
+channel layout
+stereo/downmix behavior
+multichannel PCM
+audio exclusive
+HDMI/SPDIF passthrough
+TrueHD/DTS-HD 가능성
+gapless
+device change recovery
+
+각 기능은 사용 환경에 따라 자동 fallback해야 한다.
+
+기본값은 가장 안전한 경로로 한다.
+
+Advanced 기능은 명시적으로 선택하게 한다.
+
+
+21. Subtitle Premium Track
+
+다음 품질을 검증한다.
+
+SRT
+SMI
+ASS
+SSA
+VobSub
+PGS
+external subtitle
+embedded subtitle
+embedded fonts
+font fallback
+Korean
+Japanese
+Chinese
+RTL
+complex ASS animation
+
+자막은 영상 렌더 성능을 망가뜨리지 않아야 한다.
+
+특히 4K 재생 중 ASS rendering 성능을 측정한다.
+
+
+22. Dynamic Sound 정책 변경
+
+Dynamic Sound는 지금 Production 구현하지 않는다.
+
+먼저 Spike를 수행한다.
+
+시스템 목표:
+
+Analyze
+↓
+Estimate / Classify
+↓
+Adaptive DSP
+↓
+Smooth Transition
+↓
+Preserve Original Intent
+
+절대 목표:
+
+ON이 단순히 더 크게 들리면 FAIL.
+
+
+
+
+22.1 Measurement
+
+우선 DSP를 적용하지 않고 측정만 한다.
+
+후보:
+
+integrated loudness
+short-term loudness
+momentary loudness
+loudness range
+true peak
+crest factor
+spectral balance
+dialogue likelihood
+
+EBU R128 계열 측정을 참고한다.
+
+
+22.2 DSP 후보
+
+FFmpeg/lavfi로 먼저 PoC한다.
+
+후보:
+
+loudnorm
+dynaudnorm
+compressor
+limiter
+EQ
+denoise
+
+RNNoise는 speech noise suppression 후보로만 본다.
+
+영화 전체 audio chain의 기본 denoiser로 채택하지 않는다.
+
+
+22.3 Dynamic Sound 검증
+
+다음 비교를 사용한다.
+
+A:
+Original
+
+B:
+Dynamic Sound
+
+C:
+Simple loudness gain
+
+사용자가 B와 C를 구분하지 못하면 차별화 실패 후보로 본다.
+
+다음 사항을 반드시 확인한다.
+
+clipping 없음
+pumping 최소화
+ambience 손실 없음
+dialogue clarity 개선
+explosion impact 유지
+music dynamics 유지
+latency 허용
+bypass 시 bit-exact 또는 원래 path 복귀
+
+Spike PASS 전 Production merge 금지.
+
+
+23. CI 즉시 구축
+
+새 작업명:
+
+CI-FOUNDATION-01
+
+Windows GitHub Actions를 추가한다.
+
+기본 workflow:
+
+checkout
+↓
+setup-dotnet
+↓
+restore
+↓
+build Release|x64
+↓
+test Release|x64
+↓
+build DIAG
+↓
+test DIAG
+↓
+artifact/evidence
+
+native DLL을 인터넷에서 자동 다운로드하지 않는다.
+
+현재 provenance 정책을 유지한다.
+
+
+24. CI Quality Gate
+
+다음 항목은 PR merge 조건 후보로 만든다.
+
+compile PASS
+unit tests PASS
+no new high severity analyzer issue
+DIAG compile PASS
+no accidental native binary commit
+no secret
+no unexpected license artifact
+
+TreatWarningsAsErrors=true를 즉시 전체 적용하지 않는다.
+
+기존 warning baseline을 먼저 만든다.
+
+그 뒤 신규 warning부터 금지한다.
+
+
+25. Coverage 정책
+
+“80% 이상” 같은 단일 수치를 품질 목표로 사용하지 않는다.
+
+Coverage는 보조 지표다.
+
+우선순위:
+
+crash-prone code
+state transitions
+seek
+dispose/lifecycle
+fallback
+persistence
+parser
+policy
+
+단순 getter까지 테스트해서 숫자를 올리는 행위는 금지한다.
+
+
+26. Main 통합 정책 변경
+
+35 commits 이상 장기 분기 상태를 반복하지 않는다.
+
+현재 작업선이 검증되면 integration PR을 만든다.
+
+이후 원칙:
+
+small coherent PR
+CI required
+evidence attached
+no unrelated changes
+rebase/merge drift 최소화
+
+CI 안정 후 main branch protection을 적용한다.
+
+
+27. Release Trust
+
+정식 배포 시 unsigned EXE 배포를 기본 정책으로 삼지 않는다.
+
+검토 우선순위:
+
+Option A
+
+Microsoft Store + MSIX
+
+장점:
+
+Store signing
+installation trust
+update
+distribution
+
+Option B
+
+Signed standalone installer
+
+필요:
+
+Authenticode
+trusted certificate
+updater security
+
+한국 개인 개발자의 실제 인증서 가용성과 비용을 별도 조사한다.
+
+결정 전 installer 구현을 과도하게 진행하지 않는다.
+
+
+28. Update System
+
+Updater는 보안 기능으로 취급한다.
+
+필수 조건:
+
+signed manifest
+package hash
+rollback
+atomic install
+interrupted update recovery
+version downgrade policy
+TLS
+release provenance
+
+단순 URL 다운로드 후 실행 방식은 금지한다.
+
+
+29. Supply Chain
+
+릴리스 전에 다음을 생성한다.
+
+third-party dependency inventory
+exact version
+source URL
+license
+build provenance
+binary hash
+redistribution requirement
+
+특히:
+
+libmpv
+FFmpeg
+libplacebo
+libass
+기타 native DLL
+
+을 추적한다.
+
+
+30. LGPL / FFmpeg Gate
+
+“동적 링크니까 문제 없음”으로 종료하지 않는다.
+
+실제 배포 binary 구성을 검사한다.
+
+확인:
+
+FFmpeg configure flags
+GPL component 포함 여부
+nonfree component 포함 여부
+libmpv build provenance
+corresponding notices
+relinking/replacement 가능성
+license text 제공
+source offer 필요 여부
+
+License Gate가 PASS하기 전 public release를 하지 않는다.
+
+
+31. Benchmark 체계
+
+Benchmark 결과는 단일 숫자가 아니다.
+
+테스트 Media Matrix를 만든다.
+
+예:
+
+Codec
+
+H.264
+HEVC
+AV1
+VP9
+
+Resolution
+
+1080p
+4K
+8K research
+
+Frame rate
+
+23.976
+24
+25
+29.97
+30
+50
+59.94
+60
+
+Bit depth
+
+8-bit
+10-bit
+
+Dynamic range
+
+SDR
+HDR
+
+대표 fixture만 저장한다.
+
+저작권 문제 없는 synthetic/open sample을 사용한다.
+
+
+32. Premium Quality Metrics
+
+다음은 초기 제안 목표다.
+
+업계 표준이라고 주장하지 않는다.
+
+Baseline 측정 후 조정한다.
+
+Interactive Seek
+
+대표 keyframe seek:
+
+p50 기록
+p90 기록
+p99 기록
+
+목표는 현재 exact보다 명확히 낮은 체감 지연이다.
+
+
+Playback
+
+지원 가능한 GPU/콘텐츠 조합에서:
+
+지속 app-induced frame-drop이 없어야 함
+decoder/VO drop 원인을 구분
+cadence mismatch를 app defect와 구분
+
+
+Stability
+
+다음 stress suite를 만든다.
+
+repeated open/close
+repeated seek
+pause/play
+fullscreen toggle
+monitor move
+DPI move
+audio device change
+subtitle change
+playlist next
+end-of-file
+shutdown during playback
+
+100-cycle test를 시작한다.
+
+이후 장시간 soak로 확대한다.
+
+
+33. 경쟁제품 Benchmark 정책
+
+다음 제품을 reference set으로 사용한다.
+
+Windows 직접 경쟁:
+
+PotPlayer
+VLC
+MPC-BE
+MPC-HC
+Windows Media Player
+PowerDVD
+
+UX reference:
+
+IINA
+Infuse
+
+engine reference:
+
+mpv
+
+경쟁사 기능을 복사하지 않는다.
+
+다음을 조사한다.
+
+행동
+interaction
+latency
+fallback
+information architecture
+error recovery
+visual hierarchy
+
+
+34. REA 사용 정책
+
+REA는 evidence tool이다.
+
+경쟁사 코드를 가져오는 도구로 사용하지 않는다.
+
+Evidence level:
+
+L1 Runtime observation
+L2 REA/static evidence
+L3 Official documentation
+L4 Source code
+L5 Controlled benchmark
+L6 Inference
+
+L6만으로 Lumen 기능을 결정하지 않는다.
+
+Proprietary code/assets를 복제하지 않는다.
+
+
+35. IINA에서 배울 것
+
+IINA의 외형을 복제하지 않는다.
+
+다음 원칙을 연구한다.
+
+mpv 기능과 native UX의 분리
+OSC configuration
+settings architecture
+thumbnail
+chapter/time integration
+filter UX
+advanced user path
+clean default UI
+
+Lumen에서는 Windows 방식으로 재해석한다.
+
+
+36. Infuse에서 배울 것
+
+Infuse의 UI를 복제하지 않는다.
+
+다음 운영 방식을 참고한다.
+
+playback crash 지속 수정
+subtitle edge case 지속 수정
+playback core 반복 개선
+memory optimization
+premium polish 반복
+기능보다 사용 경험 중심 release
+
+최상위 플레이어 품질은 한 번의 대규모 rewrite가 아니라 반복적인 작은 품질 수정으로 만들어진다는 점을 반영한다.
+
+
+37. PotPlayer에서 배울 것
+
+다음을 참고한다.
+
+다양한 hw acceleration path
+subtitle breadth
+audio device flexibility
+scene preview
+bookmark/chapter
+codec handling
+
+그러나 다음처럼 구현하지 않는다.
+
+PotPlayer가 CUDA를 지원하므로 CUDA를 추가한다.
+
+
+
+대신:
+
+Lumen의 mpv/D3D11 경로에서 실제 성능과 안정성이 가장 좋은 정책을 선택한다.
+
+
+
+기능명이 아니라 결과를 벤치마크한다.
+
+
+38. 지금 하지 말아야 할 일
+
+다음 작업은 현재 금지 또는 HOLD한다.
+
+대규모 UI rewrite
+WPF → 다른 UI framework migration
+macOS/Linux port
+Windows 7/8 지원
+VR/360
+AI subtitle translation
+cloud account
+media server ecosystem
+plugin store
+Dynamic Sound Production 구현
+대규모 library manager
+자체 decoder 구현
+FFmpeg fork
+독자 renderer 재작성
+installer polish
+Blur/Acrylic 확대
+
+이 작업들은 현재 제품 품질 목표에 비해 ROI가 낮다.
+
+
+39. 사용량 절약 정책
+
+작업 기간을 단축하기 위해 Routine 비용을 줄인다.
+
+Usage RED/YELLOW에서는 다음만 유지한다.
+
+usage recovery monitor
+essential handoff
+active blocker check
+
+다음을 HOLD한다.
+
+반복 기술조사
+반복 investor report
+변경 없는 status report
+동일 GitHub 상태 재조회
+낮은 가치 continuity polling
+
+상태가 바뀔 때만 다시 실행한다.
+
+
+40. Atomic 운영 변경
+
+Atomic은 여전히 사용한다.
+
+그러나 지나치게 잘게 쪼개지 않는다.
+
+권장 batch:
+
+2~5 related Atomic
+
+예:
+
+Seek policy
++ SeekRelative tests
++ OSD behavior
++ resume interaction
+
+을 하나의 Feature Batch로 다룰 수 있다.
+
+각 Atomic은 독립 rollback 가능해야 한다.
+
+
+41. Bot 역할 변경
+
+@총괄 봇
+
+새 역할:
+
+Product Quality Orchestrator.
+
+업무:
+
+Track 배분
+gate 판단
+병렬성 관리
+scope control
+evidence 검토
+merge 승인
+
+Atomic 수를 KPI로 사용하지 않는다.
+
+
+@기획 봇
+
+기능 목록 대신 다음을 관리한다.
+
+user outcome
+premium criteria
+scope
+acceptance criteria
+release boundary
+
+
+@기술조사 봇
+
+공식 자료를 우선 사용한다.
+
+순서:
+
+official source
+upstream source
+official documentation
+release note
+reproducible benchmark
+community
+
+
+@수석 엔지니어 봇
+
+최우선 책임:
+
+architecture boundary
+threading
+lifetime
+render path
+audio path
+policy design
+
+대규모 rewrite를 쉽게 승인하지 않는다.
+
+
+@구현 봇
+
+다음 원칙을 따른다.
+
+minimum necessary change
+no speculative framework
+tests with behavioral change
+preserve rollback
+
+
+@검증 봇
+
+자기 수정 후 자기 PASS를 금지한다.
+
+다음 판정을 사용한다.
+
+PASS
+FAIL
+PARTIAL
+NOT TESTED
+BLOCKED
+
+
+@검수 봇
+
+다음을 공격적으로 찾는다.
+
+hidden regression
+unsupported claim
+race
+resource leak
+UX inconsistency
+scope creep
+false PASS
+
+
+@UI/UX 봇
+
+Visual Gate authority를 갖는다.
+
+코드 구현 완료를 Visual PASS로 인정하지 않는다.
+
+
+@성능 최적화 봇
+
+모든 최적화 전에 baseline을 요구한다.
+
+측정 없이 옵션을 변경하지 않는다.
+
+
+@비서 봇
+
+SoT drift를 감시한다.
+
+README, KNOWN_ISSUES, branch state, Canonical이 충돌하면 즉시 보고한다.
+
+
+42. 2주 목표
+
+현재 작업 재개 시 첫 목표다.
+
+완료 목표:
+
+CI-FOUNDATION-01
+KI-027 Windows evidence
+SEEKPOL 구현 또는 확정
+KI-031 Windows 확인
+Windows Validation Batch
+SoT 정리
+latest working branch integration plan
+MainWindow refactor plan
+Render API research design
+
+제품 기능을 크게 추가하지 않는다.
+
+
+43. 6주 목표
+
+목표:
+
+high-risk playback issue 정리
+CI required checks
+main integration
+basic branch protection
+MainWindow 책임 분리 1차
+MpvPlaybackEngine 책임 분리 1차
+Lumen Legacy 감소
+representative screenshot gate
+playback benchmark harness
+audio baseline
+HDR research baseline
+Render API Spike 결과
+
+여기까지 완료하면 안정적인 Beta 후보를 평가한다.
+
+
+44. 3개월 목표
+
+목표:
+
+안정적인 local playback core
+verified GPU fallback
+seek policy 완성
+subtitle matrix
+audio device support
+visual regression
+accessibility baseline
+HDR/color implementation 여부 결정
+release packaging prototype
+license inventory
+update architecture 설계
+crash/soak test
+
+
+45. 6개월 목표
+
+목표:
+
+premium Lumen Visual Gate
+video quality profiles
+HDR/color management
+advanced audio
+robust subtitle
+installer
+signed distribution
+update system
+crash telemetry/privacy 정책
+competitor benchmark
+Dynamic Sound PoC
+
+
+46. 12개월 목표
+
+필요할 경우 다음을 검토한다.
+
+Dynamic Sound Production
+advanced scene preview
+advanced media library
+plugin/extensibility
+ARM64
+additional distribution channels
+
+12개월 목표는 지금 확정하지 않는다.
+
+시장과 사용 결과에 따라 변경한다.
+
+
+47. Definition of Premium Beta
+
+다음 조건을 만족해야 Premium Beta라고 부를 수 있다.
+
+P0 High blocker 없음
+representative Windows playback matrix PASS
+CI PASS
+no known critical crash
+seek UX acceptable
+frame pacing acceptable
+subtitle core verified
+audio core verified
+Lumen Visual Gate 1차 PASS
+accessibility baseline PASS
+known issues documented
+rollback available
+
+
+48. Definition of Public Release
+
+다음 조건을 모두 만족해야 한다.
+
+Premium Beta Gate PASS
+License Gate PASS
+packaging PASS
+signing PASS
+update security PASS
+install/uninstall PASS
+upgrade PASS
+rollback PASS
+Windows supported-version matrix PASS
+24h soak or equivalent evidence PASS
+release artifact hash recorded
+provenance recorded
+release notes complete
+
+Soft 결과만으로 Public Release하지 않는다.
+
+
+49. Evidence 규칙
+
+다음 문구 사용을 금지한다.
+
+완벽
+검증 완료
+상용급
+Apple급
+최적화 완료
+호환성 완료
+
+근거 없이 사용하지 않는다.
+
+반드시 evidence class를 붙인다.
+
+예:
+
+IMPLEMENTED
+UNIT TESTED
+CI VERIFIED
+WINDOWS VERIFIED
+VISUALLY VERIFIED
+BENCHMARKED
+RELEASE VERIFIED
+
+
+50. 즉시 실행 순서
+
+이 지시서를 받은 직후 다음 순서로 진행한다.
+
+STEP 0 — State Refresh
+
+확인:
+
+current branches
+latest commit
+active work
+usage state
+Windows availability
+repo dirty state
+unmerged commits
+
+변경이 있으면 본 지시서의 SHA만 갱신한다.
+
+전략 자체는 유지한다.
+
+
+STEP 1 — SoT Reconciliation
+
+README와 KNOWN_ISSUES의 stale status를 정리한다.
+
+특히:
+
+Canonical
+latest Soft
+Windows status
+test evidence
+
+를 구분한다.
+
+
+STEP 2 — CI Foundation
+
+최소 Windows CI를 만든다.
+
+기능 작업과 병렬 수행한다.
+
+
+STEP 3 — KI-027
+
+Windows evidence를 확보한다.
+
+실측 없이 추가 GPU 정책을 만들지 않는다.
+
+
+STEP 4 — SEEKPOL
+
+KI-031을 behavior-based seek policy로 해결한다.
+
+
+STEP 5 — Windows Validation Batch
+
+누적 Soft 부채를 한 번에 검증한다.
+
+
+STEP 6 — Integration
+
+검증된 작업을 main에 통합할 PR을 준비한다.
+
+
+STEP 7 — Architecture Debt Reduction
+
+MainWindow와 MpvPlaybackEngine의 책임을 점진적으로 분리한다.
+
+Behavior는 유지한다.
+
+
+STEP 8 — Lumen Foundation Hardening
+
+Legacy token을 제거한다.
+
+Component state를 완성한다.
+
+Visual regression을 시작한다.
+
+
+STEP 9 — Render API Spike
+
+D3D11 Render API와 기존 HWND embedding을 비교한다.
+
+결과에 따라 채택 여부를 결정한다.
+
+
+STEP 10 — Premium AV
+
+안정성 Gate 통과 후 HDR, color, audio, subtitle fidelity 작업을 시작한다.
+
+
+51. 총괄 보고 형식
+
+각 Feature Batch 완료 시 다음 형식을 사용한다.
+
+Current:
+<작업 ID> / <PASS|PARTIAL|FAIL|BLOCKED>
+
+Baseline:
+<branch>
+<commit>
+
+Changed:
+-
+
+Evidence:
+-
+
+Automated:
+-
+
+Windows:
+-
+
+Performance:
+-
+
+Visual:
+-
+
+Known Risks:
+-
+
+Regression:
+-
+
+Gate:
+-
+
+Next:
+-
+
+증거가 없으면 NOT TESTED라고 쓴다.
+
+
+52. 최종 명령
+
+이 시점부터 Lumen의 성공 기준을 변경한다.
+
+이전:
+
+기능을 구현한다.
+
+
+
+현재:
+
+검증 가능한 품질을 만든다.
+
+
+
+이전:
+
+많은 Atomic을 닫는다.
+
+
+
+현재:
+
+위험을 줄이고 제품 품질을 올린다.
+
+
+
+이전:
+
+기존 플레이어와 기능 수를 맞춘다.
+
+
+
+현재:
+
+재생 충실도, 성능, 안정성, UI/UX와 신뢰성에서 경쟁 가능한 제품을 만든다.
+
+
+
+최종 북극성은 다음과 같다.
+
+사용자가 Lumen을 실행했을 때
+“개인 프로젝트인데 잘 만들었다”가 아니라
+“어느 회사에서 만든 프리미엄 플레이어인가?”라는 인상을 받게 한다.
+
+
+
+모든 기술·UX·검증·릴리스 결정은 이 목표에 맞춰 판단한다.
