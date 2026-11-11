@@ -216,3 +216,11 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 측정(성능에 따름, M1 4K HEVC, A `4ee4b6c` 대 B `0dd719d` 각 3회): CPU mean 중앙값 1.00% → 11.33%, seek 중앙값 245.5ms → 803.0ms. 근거 `SEC-HEVC-01-RESULT.md` `c0d2870a36ad665c94aa8f65f64f3f25ac2967a3e1ccdbec578cc9a02862f0d4`, zip `2ae7a57487d23bb79f871ad637d324881bb515fbe51865c2f53746aa9b74b12e`.
 - GPU 수치: UNRECEIVED. M1-10, M2, M2-10, M2-HB, C1: NOT TESTED.
 - 재검토 조건: FFmpeg CVE-2026-125239 수정본 반영 시(총괄 지시).
+
+### KI-033 추가 (2026-11-12 01:1x KST, 통합 지적, 총괄 01:1x 지시 범위 안)
+- **M1-10에서 B(004) 실행 실패 2회, 원인 미확인.** 하네스 문제인지 SW 디코딩 문제인지 불명이며, 단순 NOT TESTED가 아님. `matrix_log.txt`(zip `2ae7a574…` 안, sha256 `181c3f110ff8abde6b071981ca37c634181b90e74c5266b013c9570a3cf34b9a`, 비서 대조):
+  - `M1-10 B run1` try1 23:52:06 `exit=3`, try2 23:53:20 `exit=3`. 두 번 모두 `.aborted`로 옮겨짐. try3은 23:53:30 시작만 있고 결과 기록 없음(UNRECEIVED). try3 산출물은 정리 과정에서 삭제됨(통합에 따름).
+  - 같은 로그의 A(`4ee4b6c`)에도 `exit=3`이 3건 있음: `M1 A run3` 2건(23:41:45, 23:45:35), `M1-10 A run1` try1 1건(23:49:41). `M1-10 A run1`은 try2에서 `exit=0`.
+  - `exit=3`의 의미, M1-10 클립 정보(10bit 여부), try3 결과: UNRECEIVED(성능에 요청됨).
+  - 원인이 밝혀지기 전에는 HEVC 재생 안정성을 PASS 근거로 쓰지 않음(통합 권고). 판정 변경 요청은 없음.
+- `judge-004-hevc.txt`의 B 3회는 모두 `JUDGE FAIL`로 찍혀 있음(실패 항목 `eof_reached` 1건씩, 비서 대조). 고정 시간 재생이라 EOF가 없었다는 것은 통합의 해석이며, 사유 기록은 검증에 요청됨(UNRECEIVED). 보안 판정 PASS와 판정 파일 표기가 다르다는 사실을 기록함.
