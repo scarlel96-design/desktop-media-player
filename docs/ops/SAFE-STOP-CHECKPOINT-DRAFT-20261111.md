@@ -79,3 +79,19 @@
   4. 사용자 요청에 따른 로드맵 진척률 산정
   5. CI-FOUNDATION-01 / KI-027 / SEEKPOL
 - 상태: SAFE STOP 중. Windows NOT TESTED.
+
+## 확정 보정 — 004 부분 참고값과 부컴 사고 (총괄에 따름, 비서 22:03 KST 기록)
+- 위 '확정' 절의 "플레이어 run 0회, 참고값 없음"은 SUPERSEDED. 아래가 우선한다.
+- 004 A/B 측정 수치는 **판정 아님, 참고값**.
+  - 유효 run: M1 클립 3건(A 2건, B 1건). 나머지 클립 5개 NOT TESTED.
+  - B: `hwdec-current=no`, `sec_options` 기대 문자열 일치, absent 1줄, failed 0줄(참고값, Windows 로그 판정 아님).
+  - CPU: A 약 1.5%, B 15.3%. seek 중앙값: A 약 245ms, B 905ms. VO frame-drop +12. GPU·VRAM UNRECEIVED.
+  - 증거: `/workspace/evidence/SEC-HEVC-01-004-20261111/SEC-HEVC-01-partial-reference.zip`, SHA-256 `e6a892d0fdea1306190d375d71962120932440bc4021d86a8dc1a4983c8bb04c` (비서 직접 계산, 일치).
+- 사고 기록: 처음 쓴 하네스가 run 4건 동안 부컴 시스템 mute를 조작함. 16:14 KST에 원래 값 False로 복원, 그 4건은 폐기(총괄에 따름). 이 사고로 '시스템 음소거·Windows 볼륨 금지' 규칙이 생김.
+- 부컴 정리: 테스트 폴더 정리와 바탕화면 파일 2개 삭제를 Test-Path False로 확인(총괄에 따름). 바탕화면에 파일이 생겼던 것은 사용자 부컴 규칙 위반으로 함께 기록함.
+- 재개 시 성능 준비: 미디어 재전송(50MB 순차), GPU 카운터 수정, 플레이어 소리는 `volume=0`으로 끔.
+- 004 판정 상태: Soft Closed 보류 유지, Windows 로그 판정 NOT TESTED, 4K HEVC NOT TESTED.
+
+## 사용량 회복 (사용량 감시에 따름)
+- 22:01 KST: 사용 0%, 잔여 100%, GREEN. 16:17 대비 +89.0%p. 주간 초기화 11-11 21:49 KST 적용 확인, 다음 초기화 2026-11-18 21:49 KST. 플랜 Free+SuperGrok, On-Demand 없음.
+- RESUME 후보. 재개 선언은 총괄만 함. 선언 전까지 USAGE-HALT-20261111-1619 유지. 정기 측정 루틴 일시정지, 재개 시 주기 지정 필요.
