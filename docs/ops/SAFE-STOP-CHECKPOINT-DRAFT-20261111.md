@@ -187,3 +187,12 @@
 - 부컴: 반납, `dmp-test` 정리 확인(검증에 따름). `Install-PS7Update` 문구 UNVERIFIED.
 - 비서 docs: 원격 `docs/sec-builds-20261110` = `30eecf8`, 로컬 미push 커밋이 이어짐. push·병합은 사용자 승인 뒤에만.
 - 다음 순서(저속): 총괄 004 Gate → CI-FOUNDATION-01 → KI-027 → SEEKPOL (한 번에 한 건, 총괄 지시에 따라 바뀔 수 있음).
+
+## 004 Gate 판정 (2026-11-12 00:35 KST, 총괄, 저속 모드 1번 작업)
+1. **SECHEVC01-004 (`0dd719d`) Gate CONDITIONAL PASS.** 조건은 KI-033(4K HEVC 소프트웨어 디코딩 비용)으로 추적. 검수 의견(로그 통과 ≠ Gate PASS, 비용 남음)은 이 조건부 판정에 반영된 것으로 총괄이 판단함(총괄에 따름).
+2. **Canonical `4ee4b6c` → `0dd719d` 이동.** `4ee4b6c`는 SUPERSEDED(기록 보존). merge·push 없음. 원격 `fix/sec-ytdl-01d-20261110` tip은 `0dd719d`(16:19 사용자 승인 push, 총괄에 따름).
+3. **003 (`58dcfff`): NOT TESTED (SUPERSEDED, 중간 빌드).** 23:58 원칙의 경우 1에 해당.
+4. 새 KI: **KI-033** 등록(KNOWN_ISSUES). FFmpeg CVE-2026-125239 수정본 반영 시 재검토.
+5. H.264 1차 시도 하네스 오류와 표본 수 차이(21 대 24)는 판정 영향 없음(총괄 판단). 검증의 21 기준 설명은 UNRECEIVED.
+- Windows 근거: 검증 Windows 로그 판정 PASS(HEVC 3회 + H.264 1회). 그 밖의 Windows 사용자 시나리오는 NOT TESTED.
+- 다음: 총괄이 CI-FOUNDATION-01을 지정할 예정.

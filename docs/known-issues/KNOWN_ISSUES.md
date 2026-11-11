@@ -209,3 +209,10 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 불일치 사실: `LUMEN-FEATURE-GAP-MATRIX-v0.1.md`(SHA `583f68206bba0bc323fa324f9da41241bb150a0e4113981fb9621f30b1b7c663`) PB-08 행은 '구현 Y / Soft N / Win NOT TESTED'로 적혀 있으나, 여기서는 Open이다.
 - 출처: Legacy Requirement Audit v0.1 L2-06과 EH-10(레거시 감사에 따름). Audit에 따르면 S75 미LOCK과 S103 `dd97b81754aa0fa790fe8ac3a05739d8bb3bc6b2`의 END_FILE 매핑 변경 사이의 수정 상태는 코드·실기로 확인되지 않았다.
 - 상태 변경 없음. 해소는 Windows 실기 증거와 총괄 판정 뒤에만 기록한다.
+
+## KI-033 4K HEVC 소프트웨어 디코딩 비용 (2026-11-12 00:35 KST 등록, 총괄 004 Gate 판정)
+- 상태: **Open**. 등급: 총괄이 지정하지 않음(UNVERIFIED).
+- 발생 빌드: SECHEVC01-004 `0dd719d` (HEVC가 `hwdec-codecs`에서 빠져 `hwdec-current=no`).
+- 측정(성능에 따름, M1 4K HEVC, A `4ee4b6c` 대 B `0dd719d` 각 3회): CPU mean 중앙값 1.00% → 11.33%, seek 중앙값 245.5ms → 803.0ms. 근거 `SEC-HEVC-01-RESULT.md` `c0d2870a36ad665c94aa8f65f64f3f25ac2967a3e1ccdbec578cc9a02862f0d4`, zip `2ae7a57487d23bb79f871ad637d324881bb515fbe51865c2f53746aa9b74b12e`.
+- GPU 수치: UNRECEIVED. M1-10, M2, M2-10, M2-HB, C1: NOT TESTED.
+- 재검토 조건: FFmpeg CVE-2026-125239 수정본 반영 시(총괄 지시).
