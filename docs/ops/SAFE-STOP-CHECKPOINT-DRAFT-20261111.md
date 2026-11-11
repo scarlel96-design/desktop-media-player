@@ -114,3 +114,23 @@
 - 사용량 감시: 측정 주기 30분으로 단축, 잔여 30% 미만 진입 시 1회 보고(사용량 감시 확인, 15%·10% 진입 때도 즉시 보고한다고 함).
 - 잔여 10% 이하이면 SAFE STOP. 재개는 총괄만 선언.
 - 기록은 로컬에만(push 금지).
+
+## SEC-HEVC-01 004 최소 A/B 측정 결과 수령 (2026-11-11 23:5x KST, 성능에 따름, LOCK HALT 중 P0)
+- 범위: M1만, A(`4ee4b6c`)와 B(`0dd719d`) 각 3회. M1-10, M2, M2-10, M2-HB, C1은 NOT TESTED.
+- A: `hwdec-current=d3d11va`, CPU mean 중앙값 1.00%, seek 중앙값 245.5ms.
+- B: `hwdec-current=no`, CPU mean 중앙값 11.33%, seek 중앙값 803.0ms. sec_options 1줄, absent 1, failed 0.
+- GPU 수치와 mpv volume 속성: UNRECEIVED.
+- 결과 문서 `/workspace/benchmark-design/SEC-HEVC-01-RESULT.md` SHA-256 `c0d2870a36ad665c94aa8f65f64f3f25ac2967a3e1ccdbec578cc9a02862f0d4` (비서 직접 계산, 일치).
+- 증거 zip `/workspace/evidence/SEC-HEVC-01-004-20261111/SEC-HEVC-01-004-M1-min-evidence.zip` SHA-256 `2ae7a57487d23bb79f871ad637d324881bb515fbe51865c2f53746aa9b74b12e` (비서 직접 계산, 일치).
+- 부컴 `dmp-test\SEC-HEVC-01` 삭제, Test-Path=False(성능에 따름).
+- 판정 없음. 003·004 판정은 검증 담당(총괄 지시). 이전 22:0x 이전의 004 부분 참고값은 이 최소 측정과 별개의 참고 기록으로 남김.
+
+## 003 Canonical 조건 변경 (2026-11-11 23:5x KST, 총괄 확정, 검수 의견 채택)
+- 앞선 조건(003을 004 로그로 대신함)은 SUPERSEDED.
+- 새 조건: 같은 부컴 세션에서 003을 따로 실행해 로그 증거를 남긴다. 003 로그에서 `ytdl=absent load-scripts=no`와 absent 1건이 확인되면 Canonical을 `58dcfff`로 옮긴다.
+- `ytdl` 값은 `absent`만 PASS. `no`가 나오면 FAIL로 판정하고 libmpv 변경 여부 RCA를 진행한다.
+- 테스트 건수는 9건으로 닫는다.
+- 검증 판정 기준(총괄 지시, 사후 완화 금지):
+  - 003: `sec_options ytdl=absent load-scripts=no` 존재, `info sec_option_absent name=ytdl rc=-5` 정확히 1개, `sec_option_failed` 0개.
+  - 004: 003 기준에 더해 `hwdec-codecs=h264,vc1,vp8,vp9,av1,prores`, HEVC에서 `hwdec-current=no`, H.264 대조군에서 `d3d11va`. 이번 A/B의 A는 Canonical이므로 004 빌드의 H.264 대조군 증거가 없으면 NOT TESTED.
+- Canonical은 아직 `4ee4b6c`. Windows NOT TESTED.
