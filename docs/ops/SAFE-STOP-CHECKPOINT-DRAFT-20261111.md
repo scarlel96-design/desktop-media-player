@@ -95,3 +95,7 @@
 ## 사용량 회복 (사용량 감시에 따름)
 - 22:01 KST: 사용 0%, 잔여 100%, GREEN. 16:17 대비 +89.0%p. 주간 초기화 11-11 21:49 KST 적용 확인, 다음 초기화 2026-11-18 21:49 KST. 플랜 Free+SuperGrok, On-Demand 없음.
 - RESUME 후보. 재개 선언은 총괄만 함. 선언 전까지 USAGE-HALT-20261111-1619 유지. 정기 측정 루틴 일시정지, 재개 시 주기 지정 필요.
+
+## 병합 대기 목록 추가 (2026-11-11 23:2x KST, 비서, 총괄 지시)
+- L3-27(Legacy Audit v0.1, CONTRADICTED): Canonical `4ee4b6c`의 README 5행에 오래된 Canonical 표기 `e099c2e`가 남아 있다(비서 확인). 정정본은 미병합 문서 브랜치에만 있다. 비서 확인 기준으로 원격 `docs/step1-sot-align-20261110`(`edf73b8`에서 README 정정), `docs/sec-tra-20261110-records`·`docs/sec-hevc-01-records-20261110`·`docs/sec-builds-20261110`(README 최종 변경 `c0ced6f`)에 정정 표기가 있다.
+- 병합은 사용자 승인 뒤에만 한다. 기존 ff-merge 예정 순서(sec-tra → hevc-records → sec-builds)는 그대로이며 미실행이다.
