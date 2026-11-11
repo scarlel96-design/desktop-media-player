@@ -196,3 +196,12 @@
 5. H.264 1차 시도 하네스 오류와 표본 수 차이(21 대 24)는 판정 영향 없음(총괄 판단). 검증의 21 기준 설명은 UNRECEIVED.
 - Windows 근거: 검증 Windows 로그 판정 PASS(HEVC 3회 + H.264 1회). 그 밖의 Windows 사용자 시나리오는 NOT TESTED.
 - 다음: 총괄이 CI-FOUNDATION-01을 지정할 예정.
+
+## 004 Gate 정정 경과 (2026-11-12 01:1x KST, 총괄)
+- **[SUPERSEDED] 01:1x 총괄 정정: Gate HOLD, Canonical `4ee4b6c` 복귀.** 통합이 지적한 M1-10 B `exit=3` 2회 미보고가 사유였음. 아래 재판정으로 대체됨(삭제하지 않음).
+- **01:1x 총괄 재판정: SECHEVC01-004 (`0dd719d`) CONDITIONAL PASS 복원. 적용 범위는 보안 옵션과 HEVC 8bit(M1)로 한정.** Canonical은 `0dd719d`로 이동(merge·push 없음). 위 `a660247` 기록은 범위를 8bit로 한정해 유효.
+  - 근거: 하네스 코드상 `exit 3`은 Codex 활동 감지로 인한 자가 중단이고, 플레이어 실패 코드인 `exit 4`는 0건(성능에 따름). Gate 근거인 M1 B 3회는 모두 첫 시도에 `exit=0`이며 재시도로 고른 결과가 아님(검수에 따름, 비서 대조 일치).
+  - HEVC 10bit(M1-10) 재생 안정성: NOT TESTED. `ABORT_PRE`/`ABORT_RUN` 구분: UNVERIFIED. KI-033 재검토 시 10bit 측정을 첫 항목으로 함.
+- 검증 표본 수 설명(검증에 따름): 21은 `judge.py`의 '재생 구간' 표본 수이고, 24는 로그 전체의 `hwdec-current=d3d11va` 줄 수. 그 밖에 `(unknown)` 2줄과 `unknown` 2줄이 있음. 21/24 불일치 항목은 해소됨.
+- `JUDGE FAIL(eof_reached)` 사유: 검증이 `/workspace/evidence/SEC-01d-WIN-JUDGE/NOTE-judge-004-hevc-eof.md`에 기록(sha256 `efc37b742b3eb3b4c1ad3b1b7d48e3118be6eba398dfc0abc469db45b51b876e`, 비서 재계산 일치). 고정 기준 `7c1bbf1`에 없는 `judge.py` 기본 검사이며, 60초 하네스라 A·B 6회 모두 같은 결과. 보고에서 이 사유를 빠뜨린 것은 검증 본인이 누락이라고 밝힘.
+- 다음: CI-FOUNDATION-01(총괄이 지정할 예정).
