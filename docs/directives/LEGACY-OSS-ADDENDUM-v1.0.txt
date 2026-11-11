@@ -1,0 +1,555 @@
+Document: Lumen Premium Player — Legacy Recovery & Open Source Acquisition Addendum
+
+LUMEN LEGACY RECOVERY & OPEN SOURCE ACQUISITION
+
+이 지시서는 기존 Lumen Premium Player Master Directive에 추가한다.
+
+기존 지시와 충돌하면 이 문서의 범위 내에서는 본 지시를 우선한다.
+
+1. Legacy Requirement Recovery
+
+과거 프로젝트 기록을 다시 감사한다.
+
+Phase A에서 제외된 항목을 삭제된 요구사항으로 간주하지 않는다.
+
+다음 항목을 Product Backlog에 복원한다.
+
+Playback:
+A-B Repeat
+Loop
+Playback Speed
+VFR compatibility
+
+Video:
+Aspect Ratio
+Crop
+Rotation
+Deinterlace
+Video Filters
+
+Subtitle:
+Multiple subtitles
+Automatic subtitle discovery
+Encoding detection
+Font/style/position customization
+
+Audio:
+Audio delay
+Channel control
+Device selection
+Normalization
+EQ
+Compressor/Limiter
+Passthrough
+
+Timeline:
+Chapter markers
+Thumbnail Preview
+
+Playlist:
+Folder add
+Reorder
+Shuffle
+Repeat
+Recent media
+History
+Save/load playlist
+
+Network:
+URL playback
+HTTP/HTTPS
+HLS
+DASH research
+Local network media
+
+Windows UX:
+File Associations
+Mini Player
+Picture-in-Picture
+Compact Mode
+
+Settings:
+Search
+Recommended Defaults
+Reset
+Advanced mode
+Fully customizable hotkeys
+
+Capture:
+Exact frame capture
+Continuous capture research
+Clip export research
+
+Information:
+Codec
+Bitrate
+Color space
+HDR
+Decoder
+Hardware acceleration
+Dropped frames
+Rendering statistics
+
+Phase A에 즉시 넣지 않는다.
+
+각 기능을 P1/P2/Premium Research로 재분류한다.
+
+
+2. Legacy Auditor
+
+@레거시 기록 감사 봇을 공식 Standing Role로 유지한다.
+
+역할은 READ-ONLY이다.
+
+매 major planning/release cycle마다 다음을 비교한다.
+
+Original requirement
+Legacy decision
+Current SoT
+Current implementation
+Current backlog
+
+출력 상태:
+
+PRESERVED
+IMPLEMENTED
+DEFERRED
+SUPERSEDED
+MISSING
+CONTRADICTED
+
+MISSING 또는 CONTRADICTED가 발견되면 총괄과 비서에게 보고한다.
+
+직접 코드를 수정하지 않는다.
+
+
+3. OSS First Rule
+
+새 기능을 처음부터 구현하기 전에 반드시 다음을 확인한다.
+
+upstream mpv/libmpv에 이미 기능이 있는가
+FFmpeg/libavfilter/libplacebo에 기능이 있는가
+신뢰 가능한 OSS library가 존재하는가
+신뢰 가능한 OSS player가 이미 같은 문제를 해결했는가
+License가 Lumen 배포 정책과 호환되는가
+
+이미 검증된 구현이 있으면 재발명보다 활용을 우선 검토한다.
+
+단, 품질과 유지보수성이 더 나빠지면 채택하지 않는다.
+
+
+4. OSS Candidate Classification
+
+모든 후보를 다음 중 하나로 분류한다.
+
+ADOPT
+SPIKE
+REFERENCE
+LICENSE-BLOCKED
+REJECT
+
+각 후보에는 다음을 기록한다.
+
+Repository
+Version/Commit
+Last Activity
+License
+Language
+Platform
+Maintenance status
+Security status
+Architecture fit
+Performance fit
+UI fit
+License risk
+Migration cost
+Expected time saved
+
+
+5. Priority OSS Targets
+
+OSS-A — mpv upstream
+
+Status:
+ADOPT / EXISTING CORE
+
+현재 libmpv architecture를 기준선으로 유지한다.
+
+mpv가 제공하는 기능을 Lumen에서 중복 구현하지 않는다.
+
+
+OSS-B — Flyleaf
+
+Status:
+SPIKE — HIGH PRIORITY
+
+Repository:
+SuRGeoNix/Flyleaf
+
+목표:
+
+현재 libmpv 엔진과 동일 조건 비교.
+
+특히 검증:
+
+D3D11 rendering
+WPF overlay capability
+Seek latency
+4K/8K
+HDR
+Tone mapping
+ICC
+Subtitle
+Audio device
+Hardware acceleration
+Frame pacing
+DPI
+Multi-monitor
+Device lost
+Shutdown
+Memory
+CPU/GPU
+
+별도 branch/worktree를 사용한다.
+
+Production code와 혼합하지 않는다.
+
+
+6. ENGINE SHOOTOUT
+
+작업 ID:
+
+RND-ENGINE-SHOOTOUT-01
+
+비교:
+
+A = current libmpv
+B = Flyleaf
+
+동일 PC와 동일 media fixture를 사용한다.
+
+다음 결과를 수집한다.
+
+Open-to-first-frame
+Seek p50/p90/p99
+Frame drops
+Frame pacing
+CPU
+GPU
+RAM
+VRAM
+HDR
+Subtitle correctness
+Audio correctness
+DPI
+Fullscreen
+Multi-monitor
+Overlay
+Device reset
+Shutdown
+
+결과만으로 엔진 변경 여부를 결정한다.
+
+기능 수만 보고 변경하지 않는다.
+
+
+7. mpv.net Research
+
+mpv.net을 PRIMARY OPEN-SOURCE REFERENCE로 추가한다.
+
+이유:
+
+Windows
+.NET 10
+C#
+WPF/WinForms
+libmpv
+
+라는 기술 조합이 Lumen과 매우 유사하다.
+
+연구 대상:
+
+libmpv lifecycle
+command/event mapping
+config system
+searchable settings
+input editor
+file associations
+recent files
+CLI
+extension architecture
+yt-dlp integration
+error handling
+update/build process
+
+GPL source를 Lumen에 직접 복사하지 않는다.
+
+Lumen 라이선스 결정 전에는 Reference Study만 허용한다.
+
+
+8. Flyleaf Reference Applications
+
+다음을 같이 조사한다.
+
+Flyleaf official WPF Samples
+LLPlayer
+
+목적:
+
+Flyleaf integration
+D3D overlay
+DPI
+subtitle
+settings
+key binding
+lifecycle
+
+LLPlayer는 GPL이므로 직접 코드 복사를 금지한다.
+
+
+9. Screenbox Research
+
+Screenbox를 Windows Product Reference에 추가한다.
+
+연구 대상:
+
+Windows-native UX
+PiP
+Network browsing
+Playlist
+Chapter UX
+SQLite persistence
+Logging
+Packaging
+Microsoft Store
+Native AOT
+Vortice.Windows integration
+
+GPL source 직접 복사를 금지한다.
+
+
+10. Other Reference Players
+
+IINA:
+Premium mpv UX reference.
+
+ImPlay:
+Command Palette / Quick Settings / advanced-user UX reference.
+
+MPC-BE:
+Windows playback edge-case oracle.
+
+VLC:
+Compatibility/network oracle.
+
+PotPlayer:
+Feature coverage/workflow oracle.
+
+외형은 복제하지 않는다.
+
+
+11. Direct Library Candidates
+
+다음 라이브러리를 별도 License/PoC 검토한다.
+
+Vortice.Windows
+CommunityToolkit.Mvvm
+MediaInfo
+BenchmarkDotNet
+FlaUI
+libebur128
+
+각 라이브러리를 도입하기 전에:
+
+maintenance
+license
+security
+binary size
+performance
+dependency count
+replacement cost
+
+를 확인한다.
+
+
+12. GPL Boundary
+
+Lumen의 최종 라이선스가 확정되기 전까지 GPL 프로젝트의 코드는 직접 가져오지 않는다.
+
+GPL 프로젝트에서 허용되는 기본 활동:
+
+Behavior study
+Architecture study
+Runtime benchmark
+UI workflow study
+Independent reimplementation
+
+직접 copy/paste는 License Gate 승인 없이는 금지한다.
+
+
+13. LGPL Boundary
+
+LGPL library는 실제 도입 후보로 볼 수 있다.
+
+단:
+
+dynamic linking
+replacement capability
+license notice
+source obligations
+modified library obligations
+FFmpeg configure flags
+transitive licenses
+
+를 License Gate에서 확인한다.
+
+법률 최종 판정은 실제 상용 배포 전에 별도 확인한다.
+
+
+14. Feature Gap Matrix
+
+새 문서:
+
+docs/product/LUMEN-FEATURE-GAP-MATRIX.md
+
+열:
+
+Feature
+Original Requirement
+Current Status
+mpv Capability
+Flyleaf Capability
+VLC Capability
+Competitor Availability
+OSS Candidate
+License
+Priority
+Target Phase
+Verification
+
+이를 Standing SoT로 유지한다.
+
+
+15. OSS Inventory
+
+새 문서:
+
+docs/research/OPEN_SOURCE_ACQUISITION.md
+
+각 OSS마다:
+
+Candidate
+Purpose
+Version
+Commit
+License
+Direct Use
+Source Reuse
+Reference Only
+Known Risks
+PoC Result
+Decision
+Decision Date
+
+를 기록한다.
+
+
+16. Technology Radar
+
+기술조사 봇의 기존 Delta-only 정책을 유지한다.
+
+감시:
+
+mpv
+FFmpeg
+libplacebo
+Flyleaf
+LibVLC
+LibVLCSharp
+Vortice.Windows
+MediaInfo
+Relevant subtitle/audio libraries
+
+새 릴리스나 중요한 변경이 있을 때만 보고한다.
+
+같은 내용을 반복 조사하지 않는다.
+
+
+17. Development Rule
+
+다음 질문 없이 새 infrastructure를 작성하지 않는다.
+
+“이미 신뢰 가능한 OSS가 이 문제를 해결했는가?”
+
+YES라면:
+
+Reuse
+Wrap
+Integrate
+Reference
+PoC
+
+중 하나를 먼저 검토한다.
+
+NO일 때만 자체 구현을 우선한다.
+
+
+18. Product Identity Boundary
+
+오픈소스를 적극 활용해도 Lumen의 다음 부분은 자체 자산으로 유지한다.
+
+Lumen Design System
+Product workflow
+Interaction rules
+Visual language
+Premium quality gates
+Dynamic Sound product logic
+User-facing information architecture
+
+기술 기반을 OSS에서 가져오는 것과 제품 정체성을 복제하는 것은 다른 문제다.
+
+
+19. Immediate Action
+
+현재 작업을 무조건 중단하지 않는다.
+
+현재 P0 stability 작업을 유지한다.
+
+동시에 다음 Research Track을 시작한다.
+
+Legacy requirement audit
+Lumen Feature Gap Matrix
+Flyleaf ENGINE SHOOTOUT 설계
+mpv.net architecture review
+Screenbox product architecture review
+Direct library license review
+
+Research 결과 전에는 engine migration을 시작하지 않는다.
+
+
+20. Decision Principle
+
+목표는:
+
+“모든 것을 우리가 만들었다”
+
+가 아니다.
+
+목표는:
+
+“가장 좋은 기술을 조합해서 가장 좋은 플레이어를 만들었다”
+
+이다.
+
+검증된 오픈소스로 개발 기간을 줄일 수 있다면 적극 사용한다.
+
+단:
+
+안정성
+영상/음향 품질
+성능
+라이선스
+유지보수성
+Lumen 제품 정체성
+
+중 하나라도 명백하게 악화되면 채택하지 않는다.
