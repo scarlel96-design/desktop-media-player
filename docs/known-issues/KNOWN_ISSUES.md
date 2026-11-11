@@ -243,3 +243,10 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - **기록 불일치:** 성능의 01:1x 정리 ①은 "`m1_min/matrix_log.txt` 전체에 `exit=4`와 `exit=2`는 한 건도 없다"고 했으나, 같은 로그(`181c3f11…`)에 `exit=2` 1건(L14/L22)이 있음. `exit=4`는 0건으로 일치. 성능의 정정은 UNRECEIVED.
 - `matrix_log.txt` 전체 non-zero exit(비서 집계): `exit=3` 5건(L12, L31, L37, L42, L45), `exit=2` 1건(L14, 결과 줄 L22).
 - 성능 01:1x 정리 수령: M1-10은 세로 2160×3840, 60fps, HEVC Main10. try3는 pid 41040 강제 종료. 증거 삭제 경위는 "M1만 파싱, `dmp-test\SEC-HEVC-01` 전체 정리" 지시 중 aborted 증거 보존을 놓친 성능 봇의 절차 오류(성능 본인 인정). 박스에 남은 M1-10 자료는 `matrix_log.txt`뿐. 판단은 "하네스 측 중단 가능성 높음, 확정 못 함(UNVERIFIED)". 재발 방지: 모든 non-zero exit를 RESULT.md에 적고 aborted/실패 run의 summary·log를 증거 zip에 포함.
+
+### KI-033 총괄 대조 반영 (2026-11-12 01:1x KST, 총괄 지시)
+- ① A(`4ee4b6c`)의 non-zero exit: `exit=3` 3건(L12, L31, L37), `exit=2` 1건(L14, 결과 줄 L22). 원인 미확인. B(004)의 M1 run1~3은 모두 첫 시도 `exit=0`(총괄·검수·비서 대조 일치).
+- ② 성능의 **절차 오류**(aborted 증거를 보고 없이 삭제, KI-034)와 **보고 오류**(01:1x 정리 ①에서 "`exit=2` 0건"이라 했으나 1건 존재). 성능의 정정과 A run3 `exit=2` 원인 설명: UNRECEIVED.
+- 검수 지적(검수에 따름): `exit 2`가 예외나 SHA 불일치라면 A에서 Codex 감지와 무관한 비정상 종료가 1건 있었던 것이므로, "하네스는 Codex 감지 때만 중단된다"는 성능 판단 ⑤의 근거가 그만큼 약해짐. KI-033 "추가 2"의 성능 문구는 이 정정과 함께 읽어야 함.
+- ③ 검증 eof 사유 RECEIVED(`efc37b74…876e`).
+- 10bit M1-10 B 1회 측정은 지금 승인하지 않음. KI-033 재검토 시 aborted 증거를 모두 수집하는 조건으로 진행(총괄).
