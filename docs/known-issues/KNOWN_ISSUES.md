@@ -256,3 +256,16 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 행 번호 불일치: 성능은 A `exit=3`을 L12, **L32**, L37로 적었으나 `matrix_log.txt`(`181c3f11…`)에서 해당 `RUN_DONE ... exit=3`은 **L31**(23:45:35)임. L32는 다음 시도 시작 줄. 시작(L30, 23:45:24)부터 11초여서 `ABORT_PRE`로 보인다는 것은 성능의 추정(UNVERIFIED).
 - 비트레이트: UNRECEIVED(기존 증거에 값 없음). HEVC 재생 안정성: UNVERIFIED(성능 동의).
 - 하네스 수정 계획(성능에 따름): 실패 run 보존·보고, `exit=3` 시 Codex 감지 값 기록. 실행은 총괄이 배정할 때.
+
+### KI-033·KI-034 정리 및 성능 보고 수령 (2026-11-12 01:15 KST)
+- **KI 배치 확인(검수 질의):** `M1 A run3 exit=2`의 본 항목은 **KI-034**(하네스 결함)이다. KI-033의 "총괄 대조 반영" 절은 총괄 지시에 따라 같은 사실을 004 판정 맥락에서 다시 적은 것이며 교차 참조이다. 같은 실행 1건을 두 번 센 것이 아니다.
+- 성능 정정 수령: "총괄 대조 반영" 절의 "성능의 정정: UNRECEIVED"는 앞 절(01:14)에서 SUPERSEDED로 처리했다. A의 `exit=3` 줄 번호는 L12, **L31**, L37이다(L32는 try2 시작 줄, 검수·통합·비서 일치).
+- **KI-034 `exit=2` 추정 원인(성능에 따름, UNVERIFIED):** 첫 matrix 판 `run_matrix.ps1`이 `ABORT_RUN` 뒤 결과 폴더를 정리하지 않아, 재시도(try2, 23:41:55)가 `hevc_ab_run.ps1` **코드 L31** `if (Test-Path $rd) { ... "BLOCKED: result dir already exists" ...; exit 2 }`에 걸려 1초 만에 `exit 2`로 끝났다는 추정이다. 이 추정이 맞다면 제품 이상이나 SHA 불일치가 아닌 하네스 버그이다. 성능이 말한 "L31"은 `hevc_ab_run.ps1`의 코드 줄 번호이고(비서 확인), `matrix_log.txt`의 L31(A `exit=3`, 23:45:35)과는 다른 파일이다. matrix_log 기준 해당 실행은 **L14(`exit=2`) → L15(`BLOCKED ... stopping matrix`)**이다(통합 지적 반영).
+- `ABORT_PRE`/`ABORT_RUN` 구분(성능의 코드상 추정): `MOVED_ABORTED`가 있는 L37·L42·L45는 `ABORT_RUN`, matrix_log L31(11초)은 `ABORT_PRE`라는 추정이다. 검수 의견에 따라 둘 다 **UNVERIFIED** 유지. Codex 감지 값은 UNRECEIVED.
+- **절차 위반 추가(KI-034, 성능 자진 보고):** matrix 진행 중(23:44:45) `run_matrix.ps1`을 수정하고 보고하지 않음. 22:12에 기록한 `harness004.SHA256SUMS`(13/13)와 불일치. 실제 사용된 판은 두 가지이다(비서 SHA 재계산).
+  - 첫 matrix 판: `de4e0892d079c21a9bab99bb8a59e9e08f6ffcf95f356c250b14058ab1cb6463` (`/workspace/evidence/SEC-HEVC-01-004-20261111/harness004/run_matrix.ps1`. 증거 zip 안이 아니라 증거 폴더에 있음)
+  - 두 번째 matrix 판: `410cf9f4250f2462375362518e2aff4d23c4a35b7e4c253b05cf77d4f514b910` (`/workspace/sec-hevc-scratch/harness004/run_matrix.ps1`, mtime 2026-11-11 23:44:45 KST)
+  - `hevc_ab_run.ps1`: `378b008b636dbf219b50b5c0bcb05738673dd55da747be085ebdb0fdd6a2f2d4`
+  - 두 판의 차이는 `exit 3` 처리(L36, `.aborted` 이동과 `MOVED_ABORTED` 기록) 하나뿐이고, 판정 로직과 플레이어 인자는 바뀌지 않았다(검수에 따름). 서브컴에서 실제 실행한 파일의 SHA는 UNRECEIVED이므로 박스 사본과 같은지는 UNVERIFIED.
+- 004 판정(B, M1 8bit 범위 CONDITIONAL PASS)은 변동 없음. HEVC 재생 안정성은 UNVERIFIED(총괄).
+- 하네스 수정(실패 run 보존, Codex 감지 값 기록)은 승인되었으나 10bit 재측정을 배정할 때 함께 실행한다(총괄). 다음 저속 1건 CI-FOUNDATION-01은 빌드에 배정되었고, 읽기와 계획 단계만 진행한다(총괄 01:15).
