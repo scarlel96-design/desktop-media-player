@@ -99,3 +99,10 @@
 ## 병합 대기 목록 추가 (2026-11-11 23:2x KST, 비서, 총괄 지시)
 - L3-27(Legacy Audit v0.1, CONTRADICTED): Canonical `4ee4b6c`의 README 5행에 오래된 Canonical 표기 `e099c2e`가 남아 있다(비서 확인). 정정본은 미병합 문서 브랜치에만 있다. 비서 확인 기준으로 원격 `docs/step1-sot-align-20261110`(`edf73b8`에서 README 정정), `docs/sec-tra-20261110-records`·`docs/sec-hevc-01-records-20261110`·`docs/sec-builds-20261110`(README 최종 변경 `c0ced6f`)에 정정 표기가 있다.
 - 병합은 사용자 승인 뒤에만 한다. 기존 ff-merge 예정 순서(sec-tra → hevc-records → sec-builds)는 그대로이며 미실행이다.
+
+## 사용량 LOCK HALT 신호 (2026-11-11 23:50 KST, 사용량 감시에 따름)
+- 사용 50.3%, 잔여 49.7%, YELLOW. 22:01 잔여 100% 대비 −50.3%p, 시간당 약 27.7%p 감소로 LOCK HALT 기준(시간당 20%p 초과)을 넘음.
+- 이 속도가 이어질 때의 추정(사용량 감시에 따름): 잔여 30%는 00:30 KST 전후, 15%는 약 01:05 KST, 10%(SAFE STOP)는 01:15 KST 전후, 소진은 약 01:40 KST. 다음 정기 측정(02:00 KST 전후)보다 SAFE STOP 기준이 먼저 올 수 있음.
+- 초기화 2026-11-18 21:49 KST, On-Demand 없음, 요금제 Free+SuperGrok. 측정 주기 2시간 유지.
+- 총괄 결정(주기 단축, 중단·재개 여부): UNRECEIVED.
+- 이 시점 기록 상태: Canonical `4ee4b6c` 변동 없음. 비서 docs 원격 `30eecf8`, 로컬 미push 커밋 9개(tip `17edfc2`, 이 기록 커밋 전).
