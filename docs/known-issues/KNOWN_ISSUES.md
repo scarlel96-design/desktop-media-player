@@ -269,3 +269,17 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - 두 판의 차이는 `exit 3` 처리(L36, `.aborted` 이동과 `MOVED_ABORTED` 기록) 하나뿐이고, 판정 로직과 플레이어 인자는 바뀌지 않았다(검수에 따름). 서브컴에서 실제 실행한 파일의 SHA는 UNRECEIVED이므로 박스 사본과 같은지는 UNVERIFIED.
 - 004 판정(B, M1 8bit 범위 CONDITIONAL PASS)은 변동 없음. HEVC 재생 안정성은 UNVERIFIED(총괄).
 - 하네스 수정(실패 run 보존, Codex 감지 값 기록)은 승인되었으나 10bit 재측정을 배정할 때 함께 실행한다(총괄). 다음 저속 1건 CI-FOUNDATION-01은 빌드에 배정되었고, 읽기와 계획 단계만 진행한다(총괄 01:15).
+
+### KI-033·KI-034 정리 확정 (2026-11-12 01:16 KST, 총괄 지시 4번)
+- **`exit=2` 관리 위치:** `M1 A run3 exit=2`는 **KI-034 하나로만 관리**한다. KI-033의 "추가 2", "총괄 대조 반영", "성능 정정 수령", "정리 및 성능 보고 수령" 절에 있는 `exit=2` 서술은 **SUPERSEDED**이며, KI-033에서는 "→ KI-034 참조"로 읽는다.
+- **줄 번호 확정(총괄):** `matrix_log.txt`(`181c3f11…`) 기준으로 A `exit=3`은 L12, L31, L37이고, `exit=2`는 L14, 폴더 충돌 BLOCKED는 L14→L15이다. 위 기록 가운데 A `exit=3`의 "L32"는 모두 **L31**로 읽는다(SUPERSEDED).
+- KI-034 `exit=2` 원인: matrix_log L12 `ABORT_RUN`(추정) → L14 `exit=2` → L15 BLOCKED. 원인 추정 위치는 `hevc_ab_run.ps1`(`378b008b…`) **코드 L31** `Test-Path $rd ... exit 2`이다. 코드와 시각상 추정이며 UNVERIFIED(총괄). matrix_log L31의 `ABORT_PRE` 판정도 UNVERIFIED(근거가 `MOVED_ABORTED` 부재뿐). 서브컴 실제 실행 하네스 SHA는 UNRECEIVED.
+- **RECEIVED 확정:** `3e7f065`("총괄 대조 반영" 절)의 "성능의 정정과 A run3 `exit=2` 원인 설명: UNRECEIVED"는 **SUPERSEDED → RECEIVED**(성능 01:14 정정, 01:15 원인 추정, 01:16 줄 번호 정정).
+- 절차 위반(KI-034, 총괄 확정): matrix 진행 중 `run_matrix.ps1` 변경 미보고(`de4e0892…` → `410cf9f4…`, `harness004.SHA256SUMS` 불일치). 차이가 `exit 3` 처리 한 곳뿐이라 M1 B 판정에는 영향 없음(검수 대조, 총괄).
+
+### KI-033 증거 무결성 (2026-11-12 01:16 KST, 검수 발견, 비서 대조)
+- **004 증거 묶음의 하네스 사본이 실행본과 다름. 하네스 출처: UNVERIFIED.**
+  - 정정: 하네스 사본은 증거 zip(`2ae7a574…`, 120개 파일) **안에는 없고**, 증거 폴더 `/workspace/evidence/SEC-HEVC-01-004-20261111/harness004/`에 있음(비서 `unzip -l` 확인). 모두 mtime 2026-11-11 16:21 KST.
+  - 그 폴더의 `hevc_ab_run.ps1` = `3cfe168a15232e2c4d7dee5c6f8c7d34b2bbb3b783e8d202ab856e39ea60bc35`(7,432 B). 성능이 실행본이라 한 `378b008b…`(22:10, 10,818 B)와 다름. 차이(검수에 따름): GPU 샘플러, 볼륨 prefs 판독, `already exists` 줄(L23 vs L31).
+  - 그 폴더의 `run_matrix.ps1` = `de4e0892…` 역시 16:21 사본이다. 따라서 "첫 matrix(23:34)에 실제 쓰인 판이 `de4e0892…`"라는 앞 절 서술도 사본 SHA일 뿐 실행본 확인이 아니다(UNVERIFIED). 두 번째 판 `410cf9f4…`는 증거 폴더와 zip 모두에 없음.
+- M1 B 판정 근거인 플레이어 로그는 하네스와 별개이므로 004 판정(B, M1 8bit)은 유지(검수 의견). 서브컴 실제 실행 파일 SHA는 10bit 재측정 때 함께 수집.
