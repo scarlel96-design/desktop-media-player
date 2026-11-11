@@ -205,3 +205,12 @@
 - 검증 표본 수 설명(검증에 따름): 21은 `judge.py`의 '재생 구간' 표본 수이고, 24는 로그 전체의 `hwdec-current=d3d11va` 줄 수. 그 밖에 `(unknown)` 2줄과 `unknown` 2줄이 있음. 21/24 불일치 항목은 해소됨.
 - `JUDGE FAIL(eof_reached)` 사유: 검증이 `/workspace/evidence/SEC-01d-WIN-JUDGE/NOTE-judge-004-hevc-eof.md`에 기록(sha256 `efc37b742b3eb3b4c1ad3b1b7d48e3118be6eba398dfc0abc469db45b51b876e`, 비서 재계산 일치). 고정 기준 `7c1bbf1`에 없는 `judge.py` 기본 검사이며, 60초 하네스라 A·B 6회 모두 같은 결과. 보고에서 이 사유를 빠뜨린 것은 검증 본인이 누락이라고 밝힘.
 - 다음: CI-FOUNDATION-01(총괄이 지정할 예정).
+
+## CI-FOUNDATION-01 1단계 결과 수령 (2026-11-12 01:16 KST, 빌드, 읽기·계획만)
+- 담당: 빌드(총괄 01:15 배정, 저속 모드 1건). 코드 수정, 커밋, push, 부컴 사용 없음(빌드에 따름).
+- SoT 근거(빌드 인용): Pivot §23(workflow 단계, native DLL 자동 다운로드 금지, provenance 정책 유지), §24(CI Quality Gate 후보, warning baseline 먼저), §50 STEP 2, §6.1 Track B(빌드·검증·비서), §26(CI 안정 후 branch protection). `CI-FOUNDATION-01-REQUIREMENTS.md`의 REQ-CIF-01은 "설계·구현 미착수".
+- **CI-FOUNDATION-01 전용 완료 조건 문구: 정의 없음**(빌드에 따름). Pivot 원문은 비서 로컬 `d616f9b`에만 있고 원격에는 없음.
+- 현재 CI 상태(빌드에 따름, GitHub API): workflows 0개, runs 0회, `.github/` 없음.
+- 제안 Atomic **CIF-01a** "최소 Windows CI(build·test, native 없음)": `.github/workflows/ci-windows.yml` 1개만 추가. 범위 밖은 REQ-CIF-01 manifest(CIF-01b), `-warnaserror`, analyzer·secret 스캔, branch protection. 제안 완료 조건은 Release·DIAG compile·test 통과, 테스트 수 로컬 기준 일치(`0dd719d` Release 93 / DIAG 149, 빌드에 따름), warning baseline 기록, 비밀값 미사용, "CI VERIFIED"로만 표기하고 Windows 실행 검증과 구분. WPF 테스트 러너 동작은 UNVERIFIED.
+- **결정 대기(총괄·사용자):** CIF-01a LOCK 여부, 기준 브랜치(`fix/sec-ytdl-01d-20261110` 위 또는 별도 `ci/foundation-01`), 원격 push에 대한 사용자 직접 승인(저장된 send rule은 test release와 tag만 해당).
+- 기록 정정 메모: 01:16 구현 상태 보고의 "Canonical `4ee4b6c`"는 최신 기록과 다름. 현재 Canonical은 `0dd719d`(01:1x 총괄 재판정, 범위 8bit).
