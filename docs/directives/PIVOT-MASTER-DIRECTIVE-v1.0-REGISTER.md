@@ -32,3 +32,27 @@
 - 검수 봇(또는 독립 검증 담당)의 원본·등록본 대조: PENDING
 - Pivot 원본과 Addendum 정합성·충돌 검토: Addendum 1~13절 누락 때문에 일부만 가능, PENDING
 - 원격 push: 하지 않음. 사용자 승인 후 총괄 지시가 있을 때만 함.
+
+## 5. 보강 (2026-11-11 23:0x KST, 검수 재대조 Low 2건 반영, 총괄 지시)
+위 §2와 §4의 내용은 지우지 않고, 이 절이 우선한다.
+
+### 5.1 §2 '구성' 보강 — 보관본의 접합 흔적
+- 보관본 117행에 `Window...y는 실제 도입 후보로 볼 수 있다.`라는 접합 흔적이 있음. 원본 Pivot에는 '도입 후보' 문자열이 0건임(비서 grep).
+- 보관본 119~130행에 License Gate 확인 목록 조각(`dynamic linking`, `replacement capability`, `license notice`, `source obligations`, `modified library obligations`, `FFmpeg configure flags`, `transitive licenses` / `를 License Gate에서 확인한다.`)이 끼어 있음. 원본 Pivot에는 이 목록과 문장이 0건임. 원본에서 'License Gate'라는 낱말은 1160행과 1670행에만 나오며, 이 목록과는 다른 문장임(비서 grep).
+- 보관본 마지막 줄 `향후 사용량 회복되면 최우선으로 검토할것`은 지시서 본문이 아니라 사용자 메모가 붙은 것임(검수에 따름).
+
+### 5.2 §4 PENDING 갱신 — 검수 판정 (검수에 따름, 대상 `d616f9b`)
+§4의 '검수 대조 PENDING'은 SUPERSEDED. 판정 번호는 총괄이 전달한 순서 그대로 적음.
+- 1: PASS
+- 2: PASS (`d616f9b`)
+- 3: FAIL — 보관본 4절 잘림. 보관본을 SUPERSEDED로 처리해 해소함.
+- 4: PASS
+- 5: UNVERIFIED
+- 등록본 바이트 동일과 REGISTER 내용 모두 PASS, Low 2건(5.1과 이 절로 반영)(검수에 따름).
+
+### 5.3 문서 간 충돌 C1~C4 — 총괄의 임시 결정, 사용자 확인 전
+아래는 총괄의 임시 결정일 뿐이며, 사용자 확인 전이라 확정이 아님.
+- C1 Flyleaf: 연구만 하고 migration은 HOLD.
+- C2 우선순위: 경쟁사가 가진 기능인지 여부로 정하지 않음.
+- C3 Source Reuse: License Gate PASS 전에는 금지.
+- C4 Research Track: 동시에 시작하지 않고 재개 순서를 유지함.
