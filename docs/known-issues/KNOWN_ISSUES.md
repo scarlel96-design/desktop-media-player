@@ -236,3 +236,10 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 결함(검수에 따름, 비서가 `matrix_log.txt` `181c3f11…`로 대조): `hevc_ab_run.ps1` matrix는 실패한 run을 `.aborted`로 옮긴 뒤 성공할 때까지 다시 실행해, 성공한 run만 결과로 남김. 이 때문에 실패가 보고에 드러나지 않음. 실례: `M1 A run3`(L12 `exit=3`, L14 `exit=2`, L31 `exit=3`, L33 `exit=0`), `M1-10 A run1`(L37 `exit=3`, L40 `exit=0`), `M1-10 B run1`(L42·L45 `exit=3`, L47 try3 결과 없음).
 - **절차 위반:** SEC-HEVC-01 004 A/B 측정에서 aborted run의 증거(`summary.txt` 포함)를 수집하거나 보고하지 않은 채 정리 과정에서 삭제함. 성능 본인이 자기 실수라고 밝힘. 그 결과 `exit=3`이 `ABORT_PRE`인지 `ABORT_RUN`인지 확인할 수 없게 됨.
 - 재발 방지(총괄 지시, 성능 동의): 다음 측정부터 aborted run 증거를 반드시 증거 zip에 포함.
+
+### KI-033·KI-034 보충 (2026-11-12 01:1x KST)
+- 정정: KI-033 "추가" 절의 `JUDGE FAIL(eof_reached)` 사유 "UNRECEIVED"는 **SUPERSEDED**. 검증 노트 `NOTE-judge-004-hevc-eof.md`(sha256 `efc37b742b3eb3b4c1ad3b1b7d48e3118be6eba398dfc0abc469db45b51b876e`)로 받음(RECEIVED). 고정 기준 `7c1bbf1`에 없는 `judge.py` 기본 항목이며, 60초 하네스라 A·B 6회 모두 EOF에 닿지 않음(검증에 따름).
+- KI-034 보충(검수 지적, 비서 대조): **`M1 A run3`(`4ee4b6c`)에 `exit=2` 1건, 원인 미확인.** `matrix_log.txt` L14 `RUN_DONE M1 A run3 exit=2`(23:41:56), L22 `RESULT M1,A,3,exit=2`(같은 1건의 결과 줄). 직후 matrix가 `BLOCKED`로 멈춤. 하네스 기준 `exit 2`는 예외 또는 SHA 불일치(성능에 따름). A 대상이라 004 판정(8bit 범위 CONDITIONAL PASS)에는 영향 없음(검수에 따름).
+- **기록 불일치:** 성능의 01:1x 정리 ①은 "`m1_min/matrix_log.txt` 전체에 `exit=4`와 `exit=2`는 한 건도 없다"고 했으나, 같은 로그(`181c3f11…`)에 `exit=2` 1건(L14/L22)이 있음. `exit=4`는 0건으로 일치. 성능의 정정은 UNRECEIVED.
+- `matrix_log.txt` 전체 non-zero exit(비서 집계): `exit=3` 5건(L12, L31, L37, L42, L45), `exit=2` 1건(L14, 결과 줄 L22).
+- 성능 01:1x 정리 수령: M1-10은 세로 2160×3840, 60fps, HEVC Main10. try3는 pid 41040 강제 종료. 증거 삭제 경위는 "M1만 파싱, `dmp-test\SEC-HEVC-01` 전체 정리" 지시 중 aborted 증거 보존을 놓친 성능 봇의 절차 오류(성능 본인 인정). 박스에 남은 M1-10 자료는 `matrix_log.txt`뿐. 판단은 "하네스 측 중단 가능성 높음, 확정 못 함(UNVERIFIED)". 재발 방지: 모든 non-zero exit를 RESULT.md에 적고 aborted/실패 run의 summary·log를 증거 zip에 포함.
