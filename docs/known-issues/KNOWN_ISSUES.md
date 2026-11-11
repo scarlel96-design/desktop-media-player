@@ -203,3 +203,9 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 완화 작업: A5-b, VRCFG, A5-a, DIAG-GPUPROBE — 모두 Soft Closed.
 - 가설 순위: (1) iGPU에서 cscale 예산 초과 (2) 하이브리드 구성에서 dGPU가 적용되지 않음 (검증 B) (3) 서로 다른 어댑터 간 dither.
 - 앱 Windows 육안 확인과 drop 재측정 전에는 Close하거나 등급을 낮추지 않음. Windows NOT TESTED.
+
+## KI-026 기록 불일치 (2026-11-11 23:2x KST, 비서, 총괄 지시)
+- **이 KNOWN_ISSUES가 KI-026 상태의 단일 SoT다. 현재 상태는 Open 그대로다.**
+- 불일치 사실: `LUMEN-FEATURE-GAP-MATRIX-v0.1.md`(SHA `583f68206bba0bc323fa324f9da41241bb150a0e4113981fb9621f30b1b7c663`) PB-08 행은 '구현 Y / Soft N / Win NOT TESTED'로 적혀 있으나, 여기서는 Open이다.
+- 출처: Legacy Requirement Audit v0.1 L2-06과 EH-10(레거시 감사에 따름). Audit에 따르면 S75 미LOCK과 S103 `dd97b81754aa0fa790fe8ac3a05739d8bb3bc6b2`의 END_FILE 매핑 변경 사이의 수정 상태는 코드·실기로 확인되지 않았다.
+- 상태 변경 없음. 해소는 Windows 실기 증거와 총괄 판정 뒤에만 기록한다.
