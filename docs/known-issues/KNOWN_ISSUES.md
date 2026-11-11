@@ -224,3 +224,15 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - `exit=3`의 의미, M1-10 클립 정보(10bit 여부), try3 결과: UNRECEIVED(성능에 요청됨).
   - 원인이 밝혀지기 전에는 HEVC 재생 안정성을 PASS 근거로 쓰지 않음(통합 권고). 판정 변경 요청은 없음.
 - `judge-004-hevc.txt`의 B 3회는 모두 `JUDGE FAIL`로 찍혀 있음(실패 항목 `eof_reached` 1건씩, 비서 대조). 고정 시간 재생이라 EOF가 없었다는 것은 통합의 해석이며, 사유 기록은 검증에 요청됨(UNRECEIVED). 보안 판정 PASS와 판정 파일 표기가 다르다는 사실을 기록함.
+
+### KI-033 추가 2 (2026-11-12 01:1x KST, 총괄 재판정 지시)
+- 성능이 제시한 문구(원문 그대로): "M1-10 004 시도 2회는 Codex 활동 감지로 하네스가 중단(`exit=3`), try3는 범위 축소로 강제 종료, 10bit 재생은 NOT TESTED". 근거가 되는 aborted run의 `summary.txt`는 삭제되어 UNVERIFIED.
+- M1-10 클립은 `M1-10_hevc_2160x3840_60_10bit.mkv`이며 HEVC Main10(성능에 따름, `lib.ps1` L19, PLAN L61). 비트레이트는 UNRECEIVED.
+- try3(23:53:30 시작)는 총괄의 LOCK HALT 범위 축소에 따라 성능이 matrix 프로세스(pid 41040)와 테스트 플레이어를 강제 종료해 결과가 없음(성능에 따름).
+- 앞의 "추가" 절에서 A의 `exit=3`을 3건으로 셌음. 검수가 지적한 `M1 A run3` L14의 `exit=2`(23:41:56, 직후 `BLOCKED ... stopping matrix`)도 있음(비서 대조).
+
+## KI-034 A/B 하네스가 실패를 가리는 결함과 aborted 증거 삭제 절차 위반 (2026-11-12 01:1x KST 등록, 총괄 지시)
+- 상태: **Open**.
+- 결함(검수에 따름, 비서가 `matrix_log.txt` `181c3f11…`로 대조): `hevc_ab_run.ps1` matrix는 실패한 run을 `.aborted`로 옮긴 뒤 성공할 때까지 다시 실행해, 성공한 run만 결과로 남김. 이 때문에 실패가 보고에 드러나지 않음. 실례: `M1 A run3`(L12 `exit=3`, L14 `exit=2`, L31 `exit=3`, L33 `exit=0`), `M1-10 A run1`(L37 `exit=3`, L40 `exit=0`), `M1-10 B run1`(L42·L45 `exit=3`, L47 try3 결과 없음).
+- **절차 위반:** SEC-HEVC-01 004 A/B 측정에서 aborted run의 증거(`summary.txt` 포함)를 수집하거나 보고하지 않은 채 정리 과정에서 삭제함. 성능 본인이 자기 실수라고 밝힘. 그 결과 `exit=3`이 `ABORT_PRE`인지 `ABORT_RUN`인지 확인할 수 없게 됨.
+- 재발 방지(총괄 지시, 성능 동의): 다음 측정부터 aborted run 증거를 반드시 증거 zip에 포함.
