@@ -134,3 +134,14 @@
   - 003: `sec_options ytdl=absent load-scripts=no` 존재, `info sec_option_absent name=ytdl rc=-5` 정확히 1개, `sec_option_failed` 0개.
   - 004: 003 기준에 더해 `hwdec-codecs=h264,vc1,vp8,vp9,av1,prores`, HEVC에서 `hwdec-current=no`, H.264 대조군에서 `d3d11va`. 이번 A/B의 A는 Canonical이므로 004 빌드의 H.264 대조군 증거가 없으면 NOT TESTED.
 - Canonical은 아직 `4ee4b6c`. Windows NOT TESTED.
+
+## Canonical 이동 조건 재확정과 004 측정 상태 정정 (2026-11-11 23:58 KST, 총괄 판정)
+- 004 측정 상태: 앞선 기록의 'UNRECEIVED'(16:19 SAFE STOP 당시 등)는 SUPERSEDED. **RECEIVED (M1 최소, 나머지 NOT TESTED)**. 근거 `SEC-HEVC-01-RESULT.md` `c0d2870a36ad665c94aa8f65f64f3f25ac2967a3e1ccdbec578cc9a02862f0d4`.
+- 원칙: Canonical은 그 빌드 자체의 Windows 로그가 기준을 통과했을 때만 그 빌드로 이동한다. 다른 빌드의 로그로 대신하지 않는다. 바로 위 절의 '003 Canonical 조건'은 이 절로 보완된다.
+  - 경우 1: 004 로그가 004 기준(003 기준 전체 포함)을 통과하고 004 Gate가 승인되면 Canonical은 004 커밋으로 이동한다. 003은 거쳐 가는 빌드로 보고 NOT TESTED(대체됨)로 기록한다.
+  - 경우 2: 004가 FAIL이거나 HEVC 소프트웨어 디코딩 비용 때문에 Gate가 보류되면 003만 Canonical로 올릴 수 있고, 이때 003 단독 로그가 반드시 필요하다(검수 의견 적용).
+- `ytdl=absent`만 인정, `no`는 FAIL.
+- 증거 범위(성능에 따름): 004 빌드의 H.264 대조군(`d3d11va`) 로그 없음, M2 계열 NOT TESTED, 003(`58dcfff`) 단독 로그 없음. A의 `d3d11va`는 Canonical 빌드의 HEVC 값이라 대조군 불가.
+- 검수 의견: 현재 증거로 004는 많아야 PARTIAL. B `spike.log`는 zip 안 `SHA256SUMS`와 대조한 뒤에만 근거로 인용. Canonical `4ee4b6c` 유지.
+- 다음 실행(총괄 지시): 검증이 HEVC 로그 판정 뒤, 부컴에서 004 빌드(`0dd719d`)로 H.264 클립 1개 1회 실행. 확인 값 `hwdec-current`, `sec_options` 줄, absent/failed 개수, 로그 SHA. 003 단독 실행은 경우 2에서만. 플레이어 볼륨 0만, 시스템 볼륨 금지, `dmp-test\` 아래만, 끝나면 정리, push 금지.
+- 판정: 아직 없음. Canonical `4ee4b6c`. Windows NOT TESTED.
