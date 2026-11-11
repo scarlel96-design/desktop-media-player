@@ -56,3 +56,9 @@
 - C2 우선순위: 경쟁사가 가진 기능인지 여부로 정하지 않음.
 - C3 Source Reuse: License Gate PASS 전에는 금지.
 - C4 Research Track: 동시에 시작하지 않고 재개 순서를 유지함.
+
+## 6. Addendum 상태 갱신 (2026-11-11 23:1x KST, 총괄 지시)
+§3의 'Addendum 1~13절 원문 누락(UNVERIFIED), 원본 파일 UNRECEIVED'는 SUPERSEDED.
+- Legacy & OSS Addendum 원본 전체(1~20절)를 받아 `docs/directives/LEGACY-OSS-ADDENDUM-v1.0.txt`로 등록함. SHA-256 `87864d81…2ec06`. 상세: `docs/directives/LEGACY-OSS-ADDENDUM-v1.0-REGISTER.md`
+- Pivot과 Addendum은 서로 독립된 기준 문서이며, Addendum을 Pivot에 넣지 않음.
+- §5.3의 'C1~C4는 총괄 임시 결정, 사용자 확인 전'은 SUPERSEDED. 사용자 확정 내용은 DECISION_LOG 2026-11-11 23:08 KST 항목을 따름.
