@@ -56,3 +56,26 @@
 ## 8. 15:09 KST 보충 (총괄에 따름)
 - 측정 주기 1시간. 15% 이하 즉시 보고, 10% 이하 최우선 보고 후 감시 루틴 OFF와 SAFE STOP 선언. 10% 도달 추정 18:40 KST 전후(실측 아님).
 - 연구성 작업과 급하지 않은 문서 정리도 중지.
+
+---
+## 확정 — USAGE-HALT-20261111-1619 (FINAL, 총괄에 따름)
+이 절이 위 DRAFT 내용을 확정한다. 위 절과 다른 부분은 이 절이 우선한다.
+
+- HALT ID: `USAGE-HALT-20261111-1619`. 선언 2026-11-11 16:19 KST, 총괄.
+- 근거: 16:17 KST 사용 89%, 잔여 11%, 시간당 약 9.9%p. 10% 도달이 약 10분 안으로 추정됨(사용량 감시에 따름, 추정).
+- Canonical: `4ee4b6c` (이동 없음).
+- 004 A/B 확정 측정(A `4ee4b6c` / B `0dd719d`): 중단. 플레이어 run 0회, 참고값 없음, 수치 UNRECEIVED. 재개 후 처음부터 다시 측정. Windows NOT TESTED, 4K HEVC NOT TESTED.
+- 003(`58dcfff`): Soft Closed(조건부). 003 단독 Windows 로그 확인 시 Canonical 이동. Windows NOT TESTED.
+- push(16:17 KST 사용자 승인, 총괄에 따름, 병합 없음, force 없음):
+  - `fix/sec-ytdl-01d-20261110` tip `0dd719d62648e8103614523234ea21393df0b8b4` (원격 확인)
+  - `docs/sec-builds-20261110` `42915b0d69f876eb2f44e911fdd7de773a7bdd73` (원격 확인)
+  - 기록 보충: 비서가 16:19 KST(SAFE STOP 지시 수신 전)에 docs 기록 커밋 `30eecf8a96e5db0d4e4b14f2441e5da24d6d1cc2`를 같은 docs 브랜치에 fast-forward push함. 그 내용은 16:17 push 기록과 16:17 사용량 기록 두 항목뿐임. 이후 확정 커밋은 로컬 전용.
+- 부컴 신규 규칙: 시스템 음소거·Windows 볼륨 조작 금지. 소리는 테스트 플레이어 안에서만 끔. 기존 규칙(`C:\Users\<사용자>\dmp-test\` 아래만, 확인 후 삭제, 바탕화면 금지) 유지.
+- 사용량 감시: 정기 측정 중지. 21:49 초기화 후 22:00 KST 전후 1회 측정·보고. 재개 선언은 총괄만 함.
+- 재개 순서:
+  1. 성능 004 A/B 측정(처음부터)
+  2. 검증 003·004 Windows 로그 판정(SoT 고정 기준)
+  3. 총괄 Gate(003 Canonical 이동, 004 Soft Closed 여부)
+  4. 사용자 요청에 따른 로드맵 진척률 산정
+  5. CI-FOUNDATION-01 / KI-027 / SEEKPOL
+- 상태: SAFE STOP 중. Windows NOT TESTED.
