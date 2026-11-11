@@ -145,3 +145,24 @@
 - 검수 의견: 현재 증거로 004는 많아야 PARTIAL. B `spike.log`는 zip 안 `SHA256SUMS`와 대조한 뒤에만 근거로 인용. Canonical `4ee4b6c` 유지.
 - 다음 실행(총괄 지시): 검증이 HEVC 로그 판정 뒤, 부컴에서 004 빌드(`0dd719d`)로 H.264 클립 1개 1회 실행. 확인 값 `hwdec-current`, `sec_options` 줄, absent/failed 개수, 로그 SHA. 003 단독 실행은 경우 2에서만. 플레이어 볼륨 0만, 시스템 볼륨 금지, `dmp-test\` 아래만, 끝나면 정리, push 금지.
 - 판정: 아직 없음. Canonical `4ee4b6c`. Windows NOT TESTED.
+
+## 003/004 Windows 로그 판정 (2026-11-12 00:0x~00:30 KST, 검증에 따름)
+### SECHEVC01-004 (`0dd719d`): 1차 PARTIAL → 최종 **PASS** (HEVC 3회 + H.264 1회 합산, 검증 판정)
+- B가 004 빌드인 근거: 엔진 DLL `a404a5d0…`이 `DIAG-0dd719d` zip `f3c7cc6b…`과 일치(검증에 따름).
+- HEVC B 3회(`M1_B_run1/2/3/spike.log`, SHA `ce9026af…`·`64a85a53…`·`f9ae496e…`, zip 안 `SHA256SUMS`와 일치): L4 `info sec_option_absent name=ytdl rc=-5` 각 1건, L7·L8 `sec_options ytdl=absent load-scripts=no hwdec-codecs=h264,vc1,vp8,vp9,av1,prores`, `sec_option_failed` 0, `hwdec-current=no` 런마다 33/33 표본.
+- 1차 판정 PARTIAL(H.264 대조군 NOT TESTED)은 아래 H.264 실행으로 SUPERSEDED.
+- H.264 1회: `004-h264-run2-spike.log` absent `rc=-5` 1건(L4), L7 `sec_options` 위와 같음, failed 0, `hwdec-current=d3d11va` 21/21 표본, L68 EOF, 하네스 `EXIT=0`.
+- 부컴: 플레이어 볼륨 0(격리 data-dir `volume-prefs.json`)만 사용, 시스템 음소거·볼륨 미변경. `dmp-test\SECHEVC01-004-H264` 삭제 확인(검증에 따름). B 런 종료 뒤 `Mute=false`로 다시 써졌으나 Volume=0 유지(검증에 따름).
+- 증거(비서 직접 계산 SHA-256, `/workspace/evidence/SEC-01d-WIN-JUDGE/`):
+  - `judge-004-hevc.txt` `854e196ab346b30319abcddcff041d88b72c14eb6bf39609f10c71e60fb6770e`
+  - `judge-004-h264.txt` `fdd53b77fa62a4a785c3ebe1fcb5f0c8ff686642913eee9d87d6ed611fdac087`
+  - `004-h264-run2-spike.log` `8f1e4b06b5df39b699a28e77d52f8033542e4d7b09c21716d0ca7c89a1af0574`
+  - `004-h264-harness.txt` `8bfe06bb446e4b05ff3c67d4be9e26ea841cd13ef2470baa3d5252bc2c2c916c`
+  - `004-h264-volume-prefs.after.json` `4145cfcd7c65aed0a1403ad051b88a95ed6d6363ad6426ec36a9a33bfc559863`
+- 이 PASS는 Windows 로그 판정이며, 004 Gate 승인이나 Canonical 이동이 아님. 검수 판단과 총괄 Gate: UNRECEIVED. 성능상 HEVC 소프트웨어 디코딩 비용(CPU 중앙값 1.00% → 11.33%, seek 245.5ms → 803.0ms, 성능에 따름)은 Gate 판단 대상.
+### SECYTDL01-003 (`58dcfff`): **NOT TESTED** (단독 로그 없음). Canonical 이동 조건 미충족.
+### 관찰 사항(미확인)
+- 부컴에서 셸을 실행할 때마다 `[업데이트] v7.7.0 발견. 설치 시작: Install-PS7Update` 문구가 출력됨(검증에 따름). 검증 스크립트가 낸 문구가 아니며, 실제 설치 여부는 UNVERIFIED. 총괄 확인 필요.
+### 기타
+- 총괄 00:29: 사용자 결정으로 004 판정이 안전 중단 전 마지막 작업(총괄에 따름). 추가 측정·연구 금지.
+- Canonical `4ee4b6c` 유지.
