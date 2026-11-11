@@ -62,3 +62,6 @@
 - Legacy & OSS Addendum 원본 전체(1~20절)를 받아 `docs/directives/LEGACY-OSS-ADDENDUM-v1.0.txt`로 등록함. SHA-256 `87864d81…2ec06`. 상세: `docs/directives/LEGACY-OSS-ADDENDUM-v1.0-REGISTER.md`
 - Pivot과 Addendum은 서로 독립된 기준 문서이며, Addendum을 Pivot에 넣지 않음.
 - §5.3의 'C1~C4는 총괄 임시 결정, 사용자 확인 전'은 SUPERSEDED. 사용자 확정 내용은 DECISION_LOG 2026-11-11 23:08 KST 항목을 따름.
+
+## 7. 정정 (2026-11-11 23:1x KST, 검수 판정 `ce80513`, 총괄 지시)
+- §6의 Addendum SHA 약기 `87864d81…2ec06`은 틀린 표기임(끝 5자가 실제 값과 다름). SUPERSEDED. 전체 값: `87864d81cf30834b3b602c82f6b3b282b5e89607668cfa2b42c70e2d04ec2c06`
