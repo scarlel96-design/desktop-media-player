@@ -24,3 +24,14 @@
 ## 추가 (2026-11-13 02:14 KST)
 - 위의 "CIF-01a 결과 UNRECEIVED"는 SUPERSEDED. CIF-01a PASS (CI VERIFIED), run 43252301587, merge ref 39bf4e9, Release 93/93, DIAG 149/149 (총괄 판정, trx는 비서 확인). Windows NOT TESTED. 사용량 13.1% (총괄에 따름).
 - 재개 순서 (총괄에 따름): CIF-01b → KI-027 → SEEKPOL. SAFE STOP 전 착수 없음.
+
+## 추가 (2026-11-13 08:10 KST, 10% 도달)
+- 2026-11-13 08:09 KST 잔여 10%, 10% 도달 (사용량 감시 봇에 따름). SAFE STOP 기준(10% 이하, 사용자 지시) 도달.
+- 총괄의 SAFE STOP 선언: UNRECEIVED (총괄은 10% 도달 시 선언하겠다고 함). 선언 원문과 USAGE-HALT ID는 수신 즉시 추가 기록한다.
+- 총괄 메시지(15% 시점 작성, 08:10 이전 수신)의 기록 요청 반영:
+  - 사용자 A안 승인 t640u, 00:49 KST (총괄에 따름, 비서는 원문 미확인 UNVERIFIED).
+  - Draft PR 제목은 "DO NOT MERGE"이며 merge와 추가 push 금지 (총괄에 따름). PR은 Draft 유지, merge·close 보류.
+  - 해당 메시지의 "CI 결과 미수신"은 02:14 KST CIF-01a PASS (CI VERIFIED) 기록으로 SUPERSEDED.
+  - 다음 순서: CIF-01b → KI-027 → SEEKPOL (총괄에 따름, 02:14 기록과 동일).
+- 중단 시점 기준값: Canonical 0dd719d 변동 없음. CIF-01a 헤드 14d6c2c (ci/foundation-01, Draft PR, 미병합). Windows NOT TESTED. Open KI: KI-033, KI-034.
+- docs 브랜치 docs/sec-builds-20261110: 원격 30eecf8, 로컬 커밋은 push하지 않음 (사용자 승인 필요).
