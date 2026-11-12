@@ -20,3 +20,7 @@
 
 ## 추가 (2026-11-13)
 - 2026-11-13 01:12 KST 잔여 14.4%, 15% 도달 (사용량 감시 봇에 따름). SAFE STOP 기준 10% 이하는 아직 미도달. 총괄 판단 UNRECEIVED.
+
+## 추가 (2026-11-13 02:14 KST)
+- 위의 "CIF-01a 결과 UNRECEIVED"는 SUPERSEDED. CIF-01a PASS (CI VERIFIED), run 43252301587, merge ref 39bf4e9, Release 93/93, DIAG 149/149 (총괄 판정, trx는 비서 확인). Windows NOT TESTED. 사용량 13.1% (총괄에 따름).
+- 재개 순서 (총괄에 따름): CIF-01b → KI-027 → SEEKPOL. SAFE STOP 전 착수 없음.
