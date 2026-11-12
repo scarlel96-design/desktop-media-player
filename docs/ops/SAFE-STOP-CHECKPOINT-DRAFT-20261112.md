@@ -35,3 +35,12 @@
   - 다음 순서: CIF-01b → KI-027 → SEEKPOL (총괄에 따름, 02:14 기록과 동일).
 - 중단 시점 기준값: Canonical 0dd719d 변동 없음. CIF-01a 헤드 14d6c2c (ci/foundation-01, Draft PR, 미병합). Windows NOT TESTED. Open KI: KI-033, KI-034.
 - docs 브랜치 docs/sec-builds-20261110: 원격 30eecf8, 로컬 커밋은 push하지 않음 (사용자 승인 필요).
+
+## 확정 (2026-11-13 08:12 KST, SAFE STOP 선언 수신)
+- 상단 "상태: DRAFT" 표기는 이 절로 SUPERSEDED. 이 체크포인트는 USAGE-HALT-20261113-0809 기준으로 확정(로컬 전용)이다.
+- 총괄 SAFE STOP 선언 (총괄에 따름): USAGE-HALT-20261113-0809. 08:09 KST 기준 남은 사용량 10% 도달.
+- 상태 (총괄에 따름): CIF-01a PASS (CI VERIFIED), 비서 로컬 커밋 2cfd531 기록, push 안 함. Draft PR은 DO NOT MERGE 상태 유지. Canonical 0dd719d, merge하지 않은 상태.
+- 조치 (총괄에 따름): 작업 인계·진행 감시(Handoff Watchdog) OFF, 사용량 회복 감시(Usage Recovery Watch) ON.
+- 재개 순서 (총괄 원문): CIF-01b(수석의 manifest 설계), KI-027, SEEKPOL 순서. 재개는 총괄만 선언한다. 다음 리셋 11-18 21:49 KST.
+- 사용량 감시 (사용량 감시 봇에 따름): 회복 감시로 전환. 매일 09:00 KST 측정, 11-18 22:00 KST 초기화 후 1회 점검. 잔여 30% 이상 회복 시에만 한 줄 보고.
+- 이전 SAFE STOP 체크포인트 커밋: a53ba38 (10% 도달 기록). docs 원격 30eecf8, 로컬 커밋 push 없음 (사용자 승인 필요).
