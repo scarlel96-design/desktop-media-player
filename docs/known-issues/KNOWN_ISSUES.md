@@ -328,3 +328,22 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 성능 계획(4번째 커밋, UNRECEIVED): `MATRIX_VERDICT`를 이전 실행분 포함 `run_verdicts.csv` 전체에서 계산. BLOCKED 하나라도 있으면 BLOCKED(rc 2), 실패·UNKNOWN 있으면 FAIL(rc 6), 미실행 run 남으면 INCOMPLETE(rc 7), 모두 PASS_SAMPLE일 때만 PASS(rc 0). fixture에 B2=BLOCKED·rc 2, 전부 정상 시나리오만 PASS를 고정 단언으로 추가. 검수 범위는 `f47c6a1..`(새 커밋)로 확대.
 - ④ 결과(성능에 따름, 로그 기준, 서브컴 재확인 없음, 비서 미대조): 004 로그(`m1_min/matrix_log.txt` `181c3f11…`, 같은 내용의 `official_stage`·`unpacked` 사본, 폐기된 16:05·16:08 실행분)의 모든 `MATRIX_START` 줄이 `clips=M1,M1-10,M2,M2-10,M2-HB,C1`. `-Clips` 미전달로 기본 목록 6개가 정상 분리됨. 실제 실행은 M1(A/B run1–3) → M1-10, M1-10 B run1 try3에서 종료. M2는 `RUN M2` 줄이 없어 실행되지 않음. `RUN M1,M2 …` 같은 줄도 없음. 결론(성능): 004에서 `-Clips` 버그는 발현되지 않았고, M1만 단독 clip으로 실행됨. 이 결론에 대한 총괄 판정 UNRECEIVED.
 - 상태: KI-034 Open. 4번째 커밋·검수 결과·총괄 판정 UNRECEIVED. Windows NOT TESTED.
+
+### KI-034 검수 FAIL과 총괄 후속 판정 (2026-11-19 02:2x KST)
+- 총괄 ② 재확인: 02:22 조건부 승인 그대로(BLOCKED 판정 유지, matrix 전체 PASS 불가). 성능 제안 matrix 종료 코드 체계 승인: BLOCKED 2, FAIL 6, INCOMPLETE 7, 모든 run PASS_SAMPLE일 때만 PASS 0, 표에 없는 코드는 UNKNOWN.
+- 총괄 ④ 판정: `-Clips` 버그는 004 로그 기준 발현되지 않음. 004 조건부 PASS 범위 변경 없음. 새 KI 후보가 아니라 KI-034 안에서 고친 잠재 버그로 기록한다. 위 항목(커밋 `782196c`)의 "④ 새 KI 후보 등록(번호 미부여)"은 SUPERSEDED. 서브컴 확인 없음.
+- 검수 판정(검수에 따름, 대상 `6cecf1b`·`c51d97c`): **FAIL**, 필수 2건. Windows NOT TESTED, PowerShell 5.1 NOT TESTED. 검수 확인: 보고된 64자 SHA 일치, fixture 재실행 88/88 재현.
+  - 필수-1: resume 후 matrix가 rc 0으로 끝남. `$blocked`가 실행마다 false로 초기화되어 `run_verdicts.csv`에 BLOCKED가 있어도 `run_matrix.ps1` L163–164 `exit 0`. fixture B2는 이를 `B2.matrix_rc_0`으로 정상 단언함.
+  - 필수-2: fixture가 핵심 방어 두 곳을 검증하지 못함. 변이 사본 둘 다 88/88 PASS: (a) L53(프로세스 exit와 summary `EXIT_CODE` 대조) 삭제, (b) L110 변경(재시도 중 exit 2에도 멈추지 않음). 추가 필요 케이스: exit 0인데 summary 없음, exit 0인데 summary `EXIT_CODE=3`, try1=3·try2=2. 두 변이에서 FAIL이 나와야 함.
+  - 권고 R1: `hevc_ab_run.ps1` L210이 `$aborted`를 L211 `$exit -ne 0`보다 먼저 판정해, ABORT_RUN 뒤 정리 예외가 3으로 분류됨. R2: resume 때 `matrix_real_snapshot_before/after.txt`, `not_run.csv` 덮어쓰기. R3: matrix rc가 BLOCKED에서만 0이 아님(PLAYER_FAIL·UNKNOWN도 0). R4: `PsExe='powershell.exe'`(5.1) 경로와 하네스 안 실제 3·4 경로 미시험.
+  - 검수 증거: `/tmp/ki034-fx.log`, `/tmp/ki034-m1.log`, `/tmp/ki034-m2.log` (비서 미대조).
+- 비서 메모: 필수-1은 성능이 02:2x에 자진 보고한 ② 빈틈과 같은 결함이다.
+- 총괄 후속 판정(검수 FAIL 수용, 성능 새 커밋으로 반영):
+  - 필수-1: 4번째 커밋의 matrix 판정(BLOCKED 2, FAIL 6, INCOMPLETE 7, PASS 0, 이전 실행분 포함)으로 해결, B2 단언을 rc 2로.
+  - 필수-2: 세 케이스 추가, 기대 건수·끝 줄 고정 재단언, 변이 2개(L53 제거, L110 변경)가 새 fixture에서 FAIL함을 제시.
+  - R1 필수 상향: 2를 먼저 판정, aborted 여부와 예외를 summary에 모두 남김.
+  - R2 반영: snapshot·`not_run.csv`를 실행마다 따로 보존.
+  - R3: 새 rc 체계로 해결, README에 rc 표 기재.
+  - R4: **NOT TESTED** 기록 — PowerShell 5.1(`powershell.exe`) 경로 NOT TESTED, 하네스 안 실제 exit 3·4 경로 NOT TESTED.
+  - 검수는 고친 커밋만 재검토. push 없음.
+- 상태: KI-034 Open. 성능 수정 커밋 UNRECEIVED, 재검수 UNRECEIVED. Windows NOT TESTED.
