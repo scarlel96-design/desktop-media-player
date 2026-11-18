@@ -560,3 +560,11 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - 커밋 `29c3844`의 부모·numstat·SHA는 이미 비서가 `/workspace/wt-ki027-plan`에서 대조해 일치(`a461f05`).
   - Release zip b7899881d8f1f8b934e097065ad95785af76681300670c20756b89a049eeb6f5와 DIAG zip f3c7cc6bdfaed283fe3a85af52863c885c32dcf35d7ecbab20f3a0240248ff14는 `e246a20`에서 비서가 대조해 일치. `Engine.Mpv.dll`·`libmpv-2.dll` SHA는 축약값만 받아 64자 미수신, 비서 미대조(UNVERIFIED).
 - 상태 변화 없음: KI-027 OPEN, v0.1 CONDITIONAL, r1 작성 중(수석), 측정 BLOCKED, Windows NOT TESTED.
+
+### KI-027 계획서 v0.1-r1 제출 (2026-11-19 04:1x KST, 수석 제출, docs만)
+- 파일 `docs/engineering/KI-027-REMEASURE-PLAN-v0.1-r1.md`, 609줄. SHA-256 26d1b75d55063fbbd60acf60b703f6a3760f258c2abae838b354ec1cf5b8fed3(비서 `sha256sum` 확인, 커밋 blob과 `/workspace/shared-handoff/` 사본 일치).
+- 커밋 `393e2214db51b17cb90c83c2c005ec455188c7b8`, 부모 `29c3844864d9039e5ec8f2d7c5cd271991967574`, 로컬 브랜치 `docs/ki027-remeasure-plan-v0.1`, numstat +609/−0 파일 1개(비서 확인). amend·push 없음. v0.1 파일 SHA d4189fc618760086261131938f7eb36f215ffeda7d2d57763136b28986e0e028는 이 커밋에서도 그대로임(비서 확인).
+- 반영 위치(수석에 따름): B1 §6.1 항목 6–9·§6.2 단계 0, §8 캡처 문구 삭제. B2 §5.3 전면 교체(`ki027_sha_check.ps1`, fail-closed, EXTRA/EXTRA_DIR는 BLOCKED, 빌드 기대값 32개 부록 A). B3 §0 S-14·§2.2·§4.2 G2·§7.2(줄 없음·source=none은 INVALID, source=app은 BLOCKED, 키마다 set=ok·readback 일치). B4 §4.4(XADAPTER/XADAPTER_UNKNOWN 제외, U-18 신규). B5 §3.1 규칙 4(dt<=0만 제외 DT_NONPOS, dt>3s 포함 DT_GT_3S). L1 §3.1·§4.4, L2 §3.1, L3 §4.1·§4.2 G11·§5.4·§6.2. Q1–Q10 §10.
+- 남은 사항(수석에 따름): UNVERIFIED 18건(U-17 readback 문자열 일치, U-18 디스플레이 어댑터 확정 방법 신규), UNRECOVERED 4건. §5.3 스크립트는 box pwsh 7.4에서만 확인, PS 5.1 미확인(U-10). `deploy_builds.ps1`은 A·B 빌드를 모두 요구하고 Root 고정이라 HARN-01 범위에 포함(§5.4). 목록 기대 줄 수 46줄(Release 배포 시 47줄), v0.2에서 확정.
+- 통합 B3 사실 확인(통합에 따름, 같은 시각 회의실): `0dd719d`↔`7fe2d46` src diff 빈 결과를 통합도 직접 대조(비서 `6a103bc` 대조와 일치). `diag_opts` 줄은 한 실행에 최소 2개(`MpvPlaybackEngine.cs` L1170/L1178/L1208, `#if DMP_DIAG`). 제안: 판정 대상은 적용 결과 줄(③)로 한정, `none`·`read_error`·`source=none`이면 주입 조건(K3·K4·K6~K8) INVALID, 기대 키 `rejected`도 INVALID, readback 비교 방식(완전 일치 또는 키별 허용 표기)을 r1에 명시 필요. 이 제안이 r1에 반영됐는지는 비서 미판단(검수 재검토 대상).
+- 상태: 검수 재검토 대기(UNRECEIVED). HARN-01 착수·클립 생성은 r1 PASS 뒤. 측정 BLOCKED, Windows NOT TESTED. KI-027 OPEN.
