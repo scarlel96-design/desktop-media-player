@@ -415,3 +415,21 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   2. README에 "재시도에서 BLOCKED가 나온 results 폴더는 다시 PASS가 될 수 없고, 재측정하려면 새 results 폴더가 필요하다" 기재.
 - 검수는 `f47c6a1..58807b5` 검수를 계속하고 새 커밋은 증분분만 검수. push 없음.
 - 상태: KI-034 Open. 6번째 커밋 UNRECEIVED, 검수 결과 UNRECEIVED. Windows NOT TESTED.
+
+### KI-034 검수 조건부 PASS(`58807b5`)와 성능 6번째 커밋 수신 (2026-11-19 03:07 KST)
+- 검수 재검수 `f47c6a1..58807b5`(검수에 따름): **조건부 PASS**. 조건: 총괄의 any-attempt BLOCKED 규칙 승인(02:56 승인됨, 커밋 `6be08e3` 기록), Windows NOT TESTED.
+  - 검수 확인: working tree clean, SHA 일치, fixture 162/162 재현(`/tmp/k5-base.log`). 검수 자체 변이 4개 모두 검출: a L65 교차검사 제거 9 FAIL(`/tmp/k5-a.log`), b L125 try1 한정 6 FAIL(`/tmp/k5-b.log`), c L184 `-or $attBlocked -gt 0` 제거 4 FAIL(`/tmp/k5-c.log`), d R1 순서 되돌림 1 FAIL(`/tmp/k5-d.log`).
+  - 필수-1, 필수-2, R1, R2, R3 PASS. (c) Phase H는 rc 2, `BLOCKED_ATTEMPTS=1`, try3 없음, NOT_RUN 3(`/tmp/k5-base.log` L489–503).
+  - Low(차단 아님): L1 `EXCEPTION=<msg>` 여러 줄 메시지가 summary에 `EXIT_CODE=` 같은 줄을 끼워 넣을 수 있음(현재는 마지막 값 사용으로 판정 영향 없음, 개행 escape 권고). L2 InvId 중복 확인이 `snapshot_before` 파일 하나뿐(같은 ms 시작만 해당).
+  - R4 NOT TESTED: PowerShell 5.1, Windows 실제 exit 3·4 경로, 실제 `lib.ps1`, 서브컴. Phase R은 스텁 기반 Linux 로직 검증으로 Windows 증거 아님. 서브컴 실제 파일 SHA UNRECEIVED. 검수 증거 파일은 비서 미대조.
+- 성능 6번째 커밋 `4b16555cf40f67a78fbc2b4c24156c9fdf1ae91c`(부모 `58807b5f93d00ec394a4b72c17d98143a08bf46b`). push·amend 없음, 서브컴 미접촉, Windows NOT TESTED.
+- 비서 대조: 5개 파일 +842/−649 일치(`README.txt` +8, `run_fixture.py` +37, 결과 파일 3개). 저장소 28개 파일 전체 SHA를 `58807b5`와 비교해 바뀐 파일은 아래 5개뿐이며 보고값과 일치(대조 파일 `/tmp/scribe-ki034-v6.sha`). 스크립트 3종(`run_matrix.ps1`, `hevc_ab_run.ps1`, `parse_results.py`) 변경 없음.
+  - `README.txt` 9a3e524627e40fb7a8637d33db24429d5fce90f9958c306d8fd51707ad67de2e
+  - `fixture/run_fixture.py` 070f84d20307f3a35feffd8271825783ebdf6db597c72c2258ce4d5d91279bc5
+  - `fixture/FIXTURE_RESULT.txt` 426a56ad3b176d21a87ccd3e4d71e8b38b6c0188c293c1a1547516a146e47cf8
+  - `fixture/MUTATION_RESULT.txt` 4d57f6753f2d798be802d86a5dce319cf790a3c7ac3895dd9c9e3636b94ed87e
+  - `fixture/NEGATIVE_CONTROL_RESULT.txt` bae4e97a1665741ca6ab1d1eef12d0b4227a369817bc4ac0c42e55acd407c4e3
+- 비서 표기 정정 메모: 성능 보고문의 축약 SHA 중 `run_matrix.ps1 d8754afa…fd35`, `hevc_ab_run.ps1 98db3745…6d4e`는 끝자리가 실제와 다름. 실제 64자 값은 `run_matrix.ps1` d8754afa97bc73cd591409103ddc4e30346ad0104a02f4a34228aeaad88ed76c, `hevc_ab_run.ps1` 98db37455950b288cd3cff1c7ea7f7bd9db2541dda0c4c62789b87815b273d4e이며 `58807b5`와 같음(파일 변경 없음, 보고문 축약 오기).
+- 결과 파일(비서 확인, 재실행 안 함): fixture `TOTAL_ASSERTIONS=182 PASSED=182 FAILED=0`, H2 PASS 줄 20개. 변이 FAILED 42(M0)·9(M1)·12(M2)·1(M3), `MUTATIONS_ALL_DETECTED=yes`. 음성 대조 FAILED=42, `NEGATIVE_CONTROL=OK`. 변이·음성 대조는 이번 커밋에서 성능도 재실행하지 않음(성능 보고). fixture 재실행 182/182(`/tmp/v6-fx.log`)는 성능에 따름.
+- CLOSED 추가 조건 대조: 1) H2 resume 단언 20개 추가(성능에 따름, 기대 끝 줄 `MATRIX_END PASS_SAMPLE=3 ABORTED_EXCLUDED=1 … BLOCKED_ATTEMPTS=1`, matrix BLOCKED rc 2). 2) README L44–51 'BLOCKED RULES' 절에 지정 문구 원문 포함(비서 확인). README는 이제 UTF-8 비ASCII(성능에 따름).
+- 상태: KI-034 Open. 검수 증분 검토(`58807b5..4b16555`) UNRECEIVED, 총괄 CLOSED 판정 UNRECEIVED. Windows NOT TESTED.
