@@ -291,3 +291,26 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 추가 완료 조건(검수 기준, 총괄 확정): exit 2를 exit 3·4와 따로 분류하고, 분류되지 않는 코드는 UNKNOWN(PASS 금지). 중단 run 보존 폴더는 다음 run이 지우거나 덮어쓰지 못함. fixture는 exit 2·3·4 각각 첫 시도 실패·두 번째 성공 사례를 넣고 최종 판정이 FAIL 또는 BLOCKED여야 함. 러너는 기대 건수를 고정해 단언. 커밋과 함께 하네스 파일 각각의 SHA-256 64자 전체 제출. 서브컴 NOT TESTED.
 - 통합 메모(통합에 따름, 차단 아님): 하위 스크립트를 `pwsh -Command ". 'x.ps1'"` 또는 dot-source로 부르면 내부 `exit 3`/`exit 4`가 1로 보일 수 있음(통합 재현 dot=1, file=3). 하위 호출은 `-File` 또는 `& 'x.ps1'; $LASTEXITCODE`로. 검수는 fixture의 2/3/4가 하위 스크립트 안의 실제 `exit`로 만들어졌는지 함께 확인 요청됨.
 - 상태: Open. 수정 커밋 UNRECEIVED.
+
+### KI-034 exit 코드 표·하네스 수정 커밋 수령 (2026-11-19 02:2x KST)
+- 총괄 정정: KI-034 기준은 정의 원문(`eff9b198…7bb9`). 배정 때 쓴 exit 3/4 뜻은 정정되고, 성능이 실제 하네스 코드로 exit 코드 표를 확정한다. 표에 없는 코드는 UNKNOWN. 통합 지적(하위 스크립트 `-File` 또는 `$LASTEXITCODE` 직접 읽기, fixture는 하위 스크립트 안의 실제 `exit`)을 완료 조건에 추가.
+- 현행 하네스 exit 코드 표(성능에 따름, 기준 `hevc_ab_run.ps1` `378b008b636dbf219b50b5c0bcb05738673dd55da747be085ebdb0fdd6a2f2d4`, `run_matrix.ps1` `410cf9f4250f2462375362518e2aff4d23c4a35b7e4c253b05cf77d4f514b910`; 두 SHA는 baseline 커밋 `f47c6a1`의 파일과 일치함을 비서 확인):
+  - 0 정상 완료(유효 여부는 `parse_results.py` 판정): `hevc_ab_run.ps1` L162
+  - 2 BLOCKED: L31 결과 폴더 있음, L32 파일 없음, L33 플레이어 실행 중, L47 바이너리 SHA 불일치, L106 catch → L160
+  - 3 Codex 감지 자체 중단: L57 `ABORT_PRE`(폴더를 `.aborted`로 옮김), L98 `ABORT_RUN` → L159
+  - 3 matrix 시작 전 Codex 대기 시간 초과: `run_matrix.ps1` L22 (matrix 단위)
+  - 4 첫 프레임 없음 또는 플레이어 조기 종료: L161 (L92 `NO_FIRST_FRAME`, L97 `exitedEarly`)
+  - 1(명시 없음): try 밖 예외(`ErrorActionPreference=Stop`, 예 L43) → UNKNOWN
+  - 성능 설명: 정의 원문에 exit 4가 없는 것은 004에서 실제로 나오지 않았기 때문 (성능에 따름, UNVERIFIED).
+- 수정 저장소 `/workspace/perf-harness-ki034/` (remote 없음, push 없음, 비서 확인):
+  - `f47c6a1bf36aeeeaa2cd0243a0462b6da5cb5394` baseline (harness004 13개 파일 복사)
+  - `6cecf1b2981c275fed7c9ee7b8f5aaefbfed9b3e` 수정, 4개 파일 +387/−72 (README.txt +27/−0, hevc_ab_run.ps1 +72/−21, parse_results.py +142/−10, run_matrix.ps1 +146/−41) (비서 numstat 확인)
+  - `c51d97c654f408488ccc26d96031a6efcb13277b` 고장 주입 fixture와 결과 (HEAD)
+- HEAD 파일 SHA-256 22건 전부 성능 보고값과 일치 (비서 sha256sum 직접 확인):
+  - 변경: `hevc_ab_run.ps1` c2cbab2e5169a3ff40898b3b1459988c4b3636c49410f60b0c36fbed589ff461, `run_matrix.ps1` 4b109de1d0f9fff90776aa01dc577dc58eace4f5ca16d028540e022ac936b4ae, `parse_results.py` 2990e1f899fa65a65fb4d133f69e7f987721934acc42e97e7a93613204cd2698, `README.txt` e5c87599e099039f1ad40422e19743ee39c4126829077219b1a1792a9e6c539f
+  - 미변경: `lib.ps1` 6c22228fc727ef52b1c25884d6fcca723008121e2b20ea5bc8917be47225f201, `assemble_media.ps1` 429334be93ad43e5451e219aca60964f95d62e30cf4eb0d89a59a7c1429709f2, `capture_gpu.ps1` a2772931de83c8c85deec5c544e5be71caf3bcd7f1dc696e19eb0ee9aeee75ac, `counters_en.txt` d19111b84cd325d87e0b7ed52bcafc51839d8c1d5c8beed66ebcbe33f021350c, `deploy_builds.ps1` 3c876944d73744afbe7106d38a336d944cda326f380db2a8ec6b030fd192311f, `probe_counters.ps1` e78dd7a8451112124bdbb961e2db6151b1423b85889f4a463bc9e4271867a972, `record_env.ps1` bf0185bff81c3a58dac9fb05a9b8caa8a1de4fb995ca63f0a1df876c909ebc08, `seek_60s_10.txt` 5bdfbb476382bf1d61f8882bd71dd21dc1e44c455bd81cf53ef09686819069ed, `split_media.ps1` 349795539728920a54198e972cc04794045cf48439dbaf1b9b63d56ec9008e67
+  - fixture: `FIXTURE_RESULT.txt` 2affd514dac4976410cba4f085926e5eef892d04ff93df7bbe998910b5a9290f, `NEGATIVE_CONTROL_RESULT.txt` 2853ff5076d748dedf0734ac075ed5784b9869c84a61b55e387b793d2bca3f5e, `fake_run.ps1` 0acf69934cc34e6faa64dfe3f1c811997421e40675cbe71c92c808192f02f505, `fixture_lib.ps1` 332d520eb84149d3819928cf1b65a3099ba3cfd58480c4362aaecf10965214a8, `run_fixture.py` e9f0d3ef9125790eb250dddbf74a7a59521295291853091b61904126ebfb0dd8, `run_fixture.sh` d8672a782c409b6c36e080253e0ce6e36a4e44992f3d87e1ec3913e8a95318ae, `scenario_main.csv` cebf00b2d3eb08fbcdaff21a93a1e98d73bd0b526636e501551d45440d185fa7, `scenario_blocked.csv` f032831a2c2517453b291bb45f67ae33212f876415e4ff208ad6a1ab06998c5b, `scenario_all_ok.csv` bcc782619dbfbd2fe128daeb66e85224a26743d3ef5754f3fc21e8a41741a24a
+- 수정본 exit 코드 표(성능에 따름, `hevc_ab_run.ps1` c2cbab2e…): 모든 종료는 `Finish`(L42–49, L48 `exit $code`). 2 BLOCKED L79·L80·L83·L84·L96·L211(L155 catch). 3 CODEX_ABORT_PRE L109(폴더 이동 없음), 3 CODEX_ABORT_RUN L210. 4 PLAYER_FAIL L212. 0 OK L213. trap L63–68 exit 1 = UNKNOWN. `run_matrix.ps1` L126 `-File` 호출·`$LASTEXITCODE` 직접 읽기, 분류 L48–57, 판정 L59–65(첫 시도만), BLOCKED 시 matrix 중단 L110·exit 2 L163(이전에는 항상 0).
+- fixture 결과(성능에 따름, box pwsh 7.4.6 Linux): `TOTAL_ASSERTIONS=88 PASSED=88 FAILED=0`. 음성 대조(판정을 마지막 시도 기준으로 바꾼 사본): `TOTAL_ASSERTIONS=88 PASSED=72 FAILED=16`. 두 줄은 결과 파일에서 비서가 확인했으나 fixture 재실행은 비서가 하지 않았다.
+- 성능이 확인 요청한 점(판단 대기): ① exit 4·UNKNOWN도 증거용 재시도(판정은 try1). ② resume 시 BLOCKED run을 다시 실행하지 않고 다음 run으로 넘어감 — 총괄 판단 필요. ③ `parsed_runs.json` 형식 변경(목록 → `samples` 키 dict). ④ `-File` 실행 시 `-Clips M1,M2`가 문자열 하나로 들어오는 잠재 버그 수정, 004 영향 UNVERIFIED. ⑤ PRE·RUN·PLAYER_FAIL 경로는 Windows에서 실행하지 않음(NOT TESTED), 서브컴 실제 실행 하네스 SHA UNRECEIVED.
+- 상태: Open. 검수 결과 UNRECEIVED, 총괄 판정 UNRECEIVED. 자체 승인 없음. Windows NOT TESTED.
