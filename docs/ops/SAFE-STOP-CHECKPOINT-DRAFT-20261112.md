@@ -44,3 +44,18 @@
 - 재개 순서 (총괄 원문): CIF-01b(수석의 manifest 설계), KI-027, SEEKPOL 순서. 재개는 총괄만 선언한다. 다음 리셋 11-18 21:49 KST.
 - 사용량 감시 (사용량 감시 봇에 따름): 회복 감시로 전환. 매일 09:00 KST 측정, 11-18 22:00 KST 초기화 후 1회 점검. 잔여 30% 이상 회복 시에만 한 줄 보고.
 - 이전 SAFE STOP 체크포인트 커밋: a53ba38 (10% 도달 기록). docs 원격 30eecf8, 로컬 커밋 push 없음 (사용자 승인 필요).
+
+## Resume Preflight (2026-11-18 21:5x KST, 비서 읽기 전용 확인)
+- 배경 (총괄에 따름): 주간 사용량 11-18 21:49 KST 리셋, 21:52 기준 잔여 100% GREEN, 다음 리셋 11-25 21:49 KST. USAGE-HALT-20261113-0809는 열린 상태이며 RESUME은 총괄만 선언한다.
+- 1) 기준값: PASS (비서 확인)
+  - Canonical 0dd719d62648e8103614523234ea21393df0b8b4 = 원격 fix/sec-ytdl-01d-20261110 head, origin/main에 미포함(merge 안 됨).
+  - 원격 ci/foundation-01 head = 14d6c2cc7aed545499ac4ed4d85034872816b5d2.
+  - PR #3 "DO NOT MERGE · CI 실행용 · CIF-01a": OPEN, Draft, mergedAt 없음, head 14d6c2c, 마지막 갱신 2026-11-13 00:51 KST(할트 이전).
+  - 원격 main = 003430ab4563c61cb511e25167166611f16395ff (2026-10-22, PR #1 merge), 기존 기록과 같음.
+- 2) 로컬 docs tip: PASS. 로컬 tip 7100994, 원격 docs/sec-builds-20261110는 30eecf8 그대로. 2cfd531, a53ba38, 7100994 모두 원격 브랜치에 미포함(push 안 됨). 로컬이 원격보다 31커밋 앞섬.
+- 3) 할트 기간 흔적: PASS. 2026-11-13 08:09 이후 저장소 전체 ref의 커밋은 비서 체크포인트 a53ba38(08:10)·7100994(08:12)뿐이며 둘 다 총괄 지시에 따른 로컬 커밋이다. 원격 ref 변동 없음. 컴퓨터 내 작업 폴더 12곳에서 08:13 이후 수정 파일 0건. 단, 다른 봇의 transcript 활동 여부는 확인 범위 밖이다.
+- 4) Hard Block·MANUAL HALT: PASS (기록상 없음). 비서 기록에 열린 Hard Block·MANUAL HALT 없음. 열린 항목은 USAGE-HALT-20261113-0809 하나다. 서브 컴퓨터 미연결로 Windows 단계 BLOCKED 상태는 기존 기록대로 유지(Preflight 차단 사유는 아님, 총괄 판단 사항).
+- 5) 기술조사 Radar Continuity (기술조사 봇·총괄에 따름, 비서 미검증):
+  - TRA-20261113-001: CVE-2026-125239 수정이 상류에 병합됐으나 미릴리스. SEC-HEVC-01 완화 유지.
+  - TRA-20261117-001: mpegts double free 수정이 master에만 반영. SEC-HEVC-01 완화 유지.
+  - 체리픽 후보 296720a7be, 7ff0752871, 61362812fd: 수석 검토 대기, 미승인.
