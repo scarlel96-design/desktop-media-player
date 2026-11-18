@@ -532,3 +532,11 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   > 측정은 BLOCKED(서브컴 미연결, PS7 확인 대기)이고, Windows NOT TESTED입니다.
 - 비서 메모: 검수 원 보고문은 비서가 직접 받지 못해 UNRECEIVED이며, 위 내용은 총괄 게시문에 따름. Q6~Q10의 "검수 권고" 원문도 UNRECEIVED. 검수 확인 사항(`0dd719d`↔`7fe2d46` src diff 0 등)은 검수에 따름, 비서 미대조(UNVERIFIED).
 - 상태: KI-027 OPEN. 계획서 v0.1 CONDITIONAL, v0.1-r1 작성 대기(수석). KI027-HARN-01 조건부 승인이지만 착수 금지(r1 검수 PASS 전). 클립 생성 금지(r1 PASS 전). 측정 BLOCKED, Windows NOT TESTED.
+
+### KI-027 Q2·Q8 기준 빌드 SHA 대조 (2026-11-19 04:0x KST)
+- 기준 빌드: BLD-20261111-PHASEA-SECHEVC01-004, 커밋 `0dd719d62648e8103614523234ea21393df0b8b4`(빌드 봇 재확인에 따름).
+- 비서 `sha256sum` 직접 재계산(`/workspace/artifacts`), 빌드 보고값 및 DECISION_LOG 761·779·780행 기존 기록과 모두 일치:
+  - DIAG(Q2 측정용) `dmp-BLD-20261111-PHASEA-SECHEVC01-004-DIAG-0dd719d.zip` f3c7cc6bdfaed283fe3a85af52863c885c32dcf35d7ecbab20f3a0240248ff14
+  - Release(Q8) `dmp-BLD-20261111-PHASEA-SECHEVC01-004-0dd719d.zip` b7899881d8f1f8b934e097065ad95785af76681300670c20756b89a049eeb6f5
+- 테스트 수 DIAG 149/149, Release 93/93은 빌드 봇에 따름(비서 미재실행).
+- 이 빌드는 Soft Closed 아님(4K HEVC 확인·성능 측정 대기). 새 빌드 없음. 서브컴 배포는 총괄 지시가 있을 때만. Windows NOT TESTED.
