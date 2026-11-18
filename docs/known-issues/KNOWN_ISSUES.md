@@ -347,3 +347,28 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - R4: **NOT TESTED** 기록 — PowerShell 5.1(`powershell.exe`) 경로 NOT TESTED, 하네스 안 실제 exit 3·4 경로 NOT TESTED.
   - 검수는 고친 커밋만 재검토. push 없음.
 - 상태: KI-034 Open. 성능 수정 커밋 UNRECEIVED, 재검수 UNRECEIVED. Windows NOT TESTED.
+
+### KI-034 성능 4번째 커밋 수신 (2026-11-19 02:28 KST)
+- 커밋 `68235831a1275d7350134f33d1d9b150106f461e`(부모 `c51d97c654f408488ccc26d96031a6efcb13277b`), "KI-034: matrix-level verdict; matrix never PASS with any failure or BLOCKED row". 로컬 전용, remote 없음, push 없음. 서브컴 미사용, Windows NOT TESTED.
+- 비서 대조(`/workspace/perf-harness-ki034`): 8개 파일 +877/−293 일치(`run_matrix.ps1` +26/−2, `parse_results.py` +44/−3, `run_fixture.py` +74/−5, `fake_run.ps1` +6/−1, `run_negative_control.sh` +20/−0 새 파일, `README.txt` +7/−1, 결과 파일 2개). 바뀐 파일 8개와 `hevc_ab_run.ps1`·`lib.ps1`·`fixture_lib.ps1`·`run_fixture.sh`의 64자 SHA 보고값과 일치:
+  - `run_matrix.ps1` 73220b018a4a655da029738635475b861f7775e52cf9a0f3acd807a485c63b5d
+  - `parse_results.py` 34335ab6dded22c84463a8cea8620bb796d937c0549891ec12386c116eaa5898
+  - `README.txt` 82532e078b27933d08a11c81db87bbd5857836ef8a81c4c0c16833a12480e4c9
+  - `fixture/FIXTURE_RESULT.txt` c124c619472bbfb09fa9c6befcb4c4a7af01f3a8105237b64326663db7e6e1ec
+  - `fixture/NEGATIVE_CONTROL_RESULT.txt` 4c077eb0d52795e8b75b4f25fc99c4c8605e6197c53a1c98de68547e4ab57381
+  - `fixture/fake_run.ps1` 2957da30c8eda01e83da55a55aaafc904b46104ec677ba8eb58585ddbcc32d49
+  - `fixture/run_fixture.py` 169c689d539fb1249da5f4f3a68f2b3259d48a688701e94498ec98937885fd5f
+  - `fixture/run_negative_control.sh` 269cdceedc6d12d9f20bc00624ba0d7d36b0d89e7c324eedc1df0a2ba6dc6002
+  - `hevc_ab_run.ps1` c2cbab2e5169a3ff40898b3b1459988c4b3636c49410f60b0c36fbed589ff461 (`6cecf1b`와 같음)
+  - `lib.ps1` 6c22228fc727ef52b1c25884d6fcca723008121e2b20ea5bc8917be47225f201, `fixture/fixture_lib.ps1` 332d520eb84149d3819928cf1b65a3099ba3cfd58480c4362aaecf10965214a8, `fixture/run_fixture.sh` d8672a782c409b6c36e080253e0ce6e36a4e44992f3d87e1ec3913e8a95318ae
+  - 나머지 변경 없는 파일 11개 SHA는 성능 보고값만 기록(비서 미대조).
+- 결과 파일 끝 줄(비서 확인, 재실행 안 함): `TOTAL_ASSERTIONS=130 PASSED=130 FAILED=0`, `FIXTURE_RESULT=PASS (box only, pwsh on Linux; Windows PowerShell 5.1 NOT TESTED)`. 음성 대조: `TOTAL_ASSERTIONS=130 PASSED=103 FAILED=27`, `NEGATIVE_CONTROL=OK (mutation detected)`. 재실행 130/130은 성능에 따름.
+- matrix 판정(성능에 따름): `run_verdicts.csv` 전체 행과 `matrix_plan.csv` 기준, BLOCKED>FAIL>INCOMPLETE>PASS, exit 3(시작 시 Codex 활동)·2·6·7·0, 그 밖은 UNKNOWN. 결과는 `results/matrix_verdict.txt`와 `MATRIX_VERDICT=` 로그 줄, 종료는 L188 한 곳. fixture: A·A2 rc 6, B·B2 rc 2(이전 B2 rc 0 수정), C rc 6, E rc 0, F(SIGKILL) INCOMPLETE 재계산, F2 rc 7, F3 rc 6. parser는 항상 exit 0.
+- 총괄 후속 판정 대비(비서 대조, 기술 판단 아님):
+  - 필수-1(B2 rc 2): 이번 커밋에 반영됨(성능 보고, fixture 단언 확인).
+  - R3(README rc 표): `README.txt` +7줄 변경, 내용 적합성은 검수 판단 대상.
+  - 필수-2(세 케이스 추가, L53 제거·L110 변경 변이 FAIL 제시): 이번 보고에 없음. 이번 음성 대조는 "판정을 마지막 시도 기준으로 바꾼 사본" 1종뿐. **UNRECEIVED**.
+  - R1(exit 2 먼저 판정, aborted·예외 summary 기록): `hevc_ab_run.ps1` SHA 변경 없음. **UNRECEIVED**.
+  - R2(snapshot·`not_run.csv` 실행별 보존): 이번 보고에 없음. **UNRECEIVED**.
+  - R4: NOT TESTED 유지(PowerShell 5.1 경로, 하네스 안 실제 exit 3·4 경로).
+- 서브컴 실제 실행 파일 SHA: UNRECEIVED. 검수 재검토(범위 `f47c6a1..6823583`): UNRECEIVED. 상태: KI-034 Open.
