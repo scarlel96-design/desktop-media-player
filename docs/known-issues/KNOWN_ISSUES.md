@@ -433,3 +433,10 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 결과 파일(비서 확인, 재실행 안 함): fixture `TOTAL_ASSERTIONS=182 PASSED=182 FAILED=0`, H2 PASS 줄 20개. 변이 FAILED 42(M0)·9(M1)·12(M2)·1(M3), `MUTATIONS_ALL_DETECTED=yes`. 음성 대조 FAILED=42, `NEGATIVE_CONTROL=OK`. 변이·음성 대조는 이번 커밋에서 성능도 재실행하지 않음(성능 보고). fixture 재실행 182/182(`/tmp/v6-fx.log`)는 성능에 따름.
 - CLOSED 추가 조건 대조: 1) H2 resume 단언 20개 추가(성능에 따름, 기대 끝 줄 `MATRIX_END PASS_SAMPLE=3 ABORTED_EXCLUDED=1 … BLOCKED_ATTEMPTS=1`, matrix BLOCKED rc 2). 2) README L44–51 'BLOCKED RULES' 절에 지정 문구 원문 포함(비서 확인). README는 이제 UTF-8 비ASCII(성능에 따름).
 - 상태: KI-034 Open. 검수 증분 검토(`58807b5..4b16555`) UNRECEIVED, 총괄 CLOSED 판정 UNRECEIVED. Windows NOT TESTED.
+
+### KI-034 6번째 커밋 총괄 대조와 SHA 정정 (2026-11-19 03:08 KST)
+- 총괄 직접 대조(총괄에 따름): 증분 5개 파일 +842/−649, `run_matrix.ps1`·`hevc_ab_run.ps1`·`parse_results.py`·`lib.ps1` diff 0, 바뀐 5개 파일 SHA 일치, fixture 182/182, `MUTATIONS_ALL_DETECTED=yes`. 축약 SHA 정정은 위 항목(커밋 `0d2ae25`)의 64자 값과 같음.
+- 성능이 정정 중 올린 `run_matrix.ps1` 값 `d8754afa84a6ff6c0d3f9e0b6a5ee4e6ddfe1700bfdc3a8d67b6ddfa88ed76c`는 성능 스스로 폐기(명령 출력이 아닌 값). 기록 기준값은 비서가 `sha256sum`으로 확인한 `d8754afa97bc73cd591409103ddc4e30346ad0104a02f4a34228aeaad88ed76c` 그대로. `hevc_ab_run.ps1` 98db37455950b288cd3cff1c7ea7f7bd9db2541dda0c4c62789b87815b273d4e, `parse_results.py` f92875089c497cc5fbce8f678850e944025106660037cb49822c8bd64bc7fd35도 비서 값과 일치.
+- 총괄 지시: 검수는 증분 검수 때 fixture와 변이를 직접 재실행(커밋된 변이 결과는 아직 아무도 재실행 안 함). M2와 L184 any-attempt 조건 제거 변이가 H2 단언에서 잡히는지 확인.
+- 총괄: Low 2건(EXCEPTION 개행 escape, InvId 충돌 확인)은 차단 아님, 후속 항목. 검수 PASS와 비서 기록 후 KI-034 CLOSED 판정 예정.
+- 상태: KI-034 Open. 검수 증분 결과 UNRECEIVED. push 없음. Windows NOT TESTED.
