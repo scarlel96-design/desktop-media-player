@@ -405,3 +405,13 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - R4 NOT TESTED(README 기재, 성능에 따름): PowerShell 5.1(`-PsExe powershell.exe`), Windows 실제 exit 3·4 경로(박스에서는 스텁), 실제 `lib.ps1`(초기 BLOCKED 경로만 Linux 로드), 서브컴.
 - **총괄 판정 요청 — 규칙 변경(성능 제안, 미승인):** matrix BLOCKED 조건을 "run 판정 BLOCKED"에서 "어느 시도든 BLOCKED(재시도 포함)"로 확대(`run_matrix.ps1` L184, `parse_results.py` 동일). run 판정은 여전히 try1만 사용. MATRIX_END에 `NON_OK_ATTEMPTS`, `BLOCKED_ATTEMPTS` 필드 추가, 기존 기대 끝 줄 모두 갱신. 총괄 판정 UNRECEIVED.
 - 상태: KI-034 Open. 검수 재검수(`f47c6a1..58807b5`) UNRECEIVED. Windows NOT TESTED.
+
+### KI-034 any-attempt BLOCKED 규칙 승인과 CLOSED 추가 조건 (2026-11-19 02:56 KST)
+- 총괄 판정: 성능 제안 "재시도 포함 어느 시도든 BLOCKED이면 matrix BLOCKED" **승인**. 더 엄격해지는 변경이라 소급 완화가 아님. run 판정은 try1만 사용, BLOCKED 시도는 `BLOCKED_ATTEMPTS`에 반드시 기록. 위 항목(커밋 `18c832f`)의 "총괄 판정 UNRECEIVED"는 이 판정으로 SUPERSEDED.
+- 총괄: `6823583` 검수 FAIL은 그 커밋 기준으로 유효. 검수는 `f47c6a1..58807b5`를 다시 검수하고 위 규칙, (c) 케이스 rc 2, 변이 M2 검출을 확인.
+- 통합·디버그 대조(통합·디버그에 따름, 판정 아님): `run_matrix.ps1` L184 `$cnt['BLOCKED'] -gt 0 -or $attBlocked -gt 0`, `$attBlocked`는 이전 invocation 포함 `attempts.csv` 전체에서 계산, resume SKIP 기준은 verdict 행 유무(L106). 따라서 재시도 BLOCKED가 있는 results 폴더는 resume 후 나머지가 모두 정상이어도 BLOCKED rc 2로 남음. 빈틈: Phase H resume(H2) 단언 없음, README 안내 미확인.
+- 총괄 판정: 두 빈틈을 **KI-034 CLOSED 필수 조건**으로 추가. 성능이 새 커밋 하나로 반영(amend 금지):
+  1. Phase H resume(H2) 단언: 이미 판정된 run SKIP, NOT_RUN 3개만 실행, 나머지가 모두 정상이어도 matrix BLOCKED rc 2.
+  2. README에 "재시도에서 BLOCKED가 나온 results 폴더는 다시 PASS가 될 수 없고, 재측정하려면 새 results 폴더가 필요하다" 기재.
+- 검수는 `f47c6a1..58807b5` 검수를 계속하고 새 커밋은 증분분만 검수. push 없음.
+- 상태: KI-034 Open. 6번째 커밋 UNRECEIVED, 검수 결과 UNRECEIVED. Windows NOT TESTED.
