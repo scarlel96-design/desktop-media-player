@@ -59,3 +59,13 @@
   - TRA-20261113-001: CVE-2026-125239 수정이 상류에 병합됐으나 미릴리스. SEC-HEVC-01 완화 유지.
   - TRA-20261117-001: mpegts double free 수정이 master에만 반영. SEC-HEVC-01 완화 유지.
   - 체리픽 후보 296720a7be, 7ff0752871, 61362812fd: 수석 검토 대기, 미승인.
+
+## RESUME 선언 (2026-11-18 21:58 KST, 총괄에 따름)
+- USAGE-HALT-20261113-0809: RESOLVED. 근거는 Resume Preflight 5개 항목 PASS(기록 커밋 4b97b9e).
+- 루틴 (총괄에 따름): 작업 인계·진행 감시(Handoff Watchdog) ON, 사용량 회복 감시(Usage Recovery Watch) OFF.
+- 진행 방식 (총괄 원문 요지):
+  - 저사용 모드(t638u)는 사용량 리셋으로 종료. 단, P0는 계속 하나씩 순서대로 처리한다.
+  - 연구 LOCK 유지.
+  - 순서: CIF-01b(수석의 manifest 설계) → KI-027 → SEEKPOL.
+  - Windows 단계는 서브 컴퓨터 미연결로 BLOCKED 유지.
+- 기준값: Canonical 0dd719d(미병합), ci/foundation-01 14d6c2c, PR #3 Draft DO NOT MERGE, Windows NOT TESTED. docs 원격 30eecf8, 로컬 커밋 push 없음(사용자 승인 필요).
