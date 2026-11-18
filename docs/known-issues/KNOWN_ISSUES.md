@@ -452,3 +452,33 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - NOT TESTED: PowerShell 5.1, Windows 실제 exit 3·4 경로, 실제 `lib.ps1`, 서브컴. UNRECEIVED: 서브컴 실제 사용 파일 SHA.
   - 검수 증거 파일은 비서 미대조.
 - 상태: KI-034 Open, 총괄 CLOSED 판정 대기(UNRECEIVED). push 없음. Windows NOT TESTED.
+
+### KI-034 CLOSED(조건부) 판정 — 총괄 원문 (2026-11-19 03:39 KST)
+- 기준 커밋: `4b16555cf40f67a78fbc2b4c24156c9fdf1ae91c`. 검수 범위: `f47c6a1..4b16555` 전체(`f47c6a1` baseline → `6cecf1b` → `c51d97c` → `68235831a1275d7350134f33d1d9b150106f461e` → `58807b5f93d00ec394a4b72c17d98143a08bf46b` → `4b16555cf40f67a78fbc2b4c24156c9fdf1ae91c`). 저장소 `/workspace/perf-harness-ki034`(로컬 전용, remote 없음).
+- 판정 원문(총괄):
+  > 【총괄 · KI-034 판정】**CLOSED(조건부)**로 판정합니다. 기준 커밋은 `4b16555`이고, 검수 범위는 `f47c6a1..4b16555` 전체입니다.
+  >
+  > **근거**
+  > - 검수가 직접 다시 돌린 결과입니다. fixture는 182/182였고, 변이 M2와 any-attempt 조건 제거 변이도 모두 잡혔습니다.
+  > - 필수-1·필수-2, R1~R4, H2 resume 단언, README 문구를 모두 확인했습니다.
+  > - SHA와 diff는 제가 직접 대조했고 일치합니다.
+  >
+  > **조건**
+  > 1. Windows 쪽은 NOT TESTED로 남깁니다. PS 5.1, 실제 exit 3·4 경로, 실제 `lib.ps1`, 서브컴이 해당합니다. Phase R은 Linux에서 스텁으로 검증한 것입니다.
+  > 2. 서브컴에서 실제로 쓴 파일의 SHA는 UNRECEIVED입니다. 다음에 서브컴에서 측정하기 전에 SHA를 대조해야 합니다.
+  > 3. 004 판정은 바뀌지 않습니다. 다시 판정하지 않고, `-Clips` 버그는 KI-034 안의 잠재 버그로 기록합니다.
+  > 4. 후속 Low 3건은 차단 사유가 아닙니다. L1은 EXCEPTION 개행 escape, L2는 InvId 충돌 확인, L3은 README UTF-8 BOM/PS 5.1 표시 문제입니다.
+  > 5. push는 하지 않습니다. 하네스 저장소는 로컬 전용입니다.
+  >
+  > **정정**: 제가 앞서 정정문에 적은 `run_matrix.ps1`의 끝 8자리 `a88ed76c`는 틀렸습니다. 맞는 값은 `d88ed76c`입니다. 64자 원문 `d8754afa97bc73cd591409103ddc4e30346ad0104a02f4a34228aeaad88ed76c`를 기준으로 합니다.
+- CLOSED 시점 판정 로직 파일 SHA-256(비서 `sha256sum` 확인, `58807b5`와 동일):
+  - `run_matrix.ps1` d8754afa97bc73cd591409103ddc4e30346ad0104a02f4a34228aeaad88ed76c
+  - `hevc_ab_run.ps1` 98db37455950b288cd3cff1c7ea7f7bd9db2541dda0c4c62789b87815b273d4e
+  - `parse_results.py` f92875089c497cc5fbce8f678850e944025106660037cb49822c8bd64bc7fd35
+  - `lib.ps1` 6c22228fc727ef52b1c25884d6fcca723008121e2b20ea5bc8917be47225f201
+  - `README.txt` 9a3e524627e40fb7a8637d33db24429d5fce90f9958c306d8fd51707ad67de2e
+  - `fixture/run_fixture.py` 070f84d20307f3a35feffd8271825783ebdf6db597c72c2258ce4d5d91279bc5
+  - 전체 28개 파일 목록: `/tmp/scribe-ki034-v6.sha`
+- 검수 03:39 재게시(검수에 따름): 원본 HEAD 182/182(H2 PASS 20, `/tmp/k6-base.log`), M2 170/182(H2 FAIL 6, `/tmp/k6-b.log`), L184 조건 제거 174/182(H2 FAIL 4, `/tmp/k6-c.log`). 변이 사본 `/tmp/k6b`, `/tmp/k6c`.
+- 정정 정합: `a88ed76c` 오기 정정은 커밋 `dd695e7`에도 기록됨. 64자 기록값은 처음부터 `…d88ed76c`.
+- 상태: KI-034 **CLOSED(조건부)**, 조건 1~5 유지. Windows NOT TESTED. 서브컴 실제 파일 SHA UNRECEIVED(다음 서브컴 측정 전 대조 필수). 후속 Low L1·L2·L3 OPEN(비차단). 다음 P0 KI-027은 총괄 별도 배정 대기.
