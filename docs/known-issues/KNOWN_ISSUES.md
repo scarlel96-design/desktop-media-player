@@ -314,3 +314,17 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - fixture 결과(성능에 따름, box pwsh 7.4.6 Linux): `TOTAL_ASSERTIONS=88 PASSED=88 FAILED=0`. 음성 대조(판정을 마지막 시도 기준으로 바꾼 사본): `TOTAL_ASSERTIONS=88 PASSED=72 FAILED=16`. 두 줄은 결과 파일에서 비서가 확인했으나 fixture 재실행은 비서가 하지 않았다.
 - 성능이 확인 요청한 점(판단 대기): ① exit 4·UNKNOWN도 증거용 재시도(판정은 try1). ② resume 시 BLOCKED run을 다시 실행하지 않고 다음 run으로 넘어감 — 총괄 판단 필요. ③ `parsed_runs.json` 형식 변경(목록 → `samples` 키 dict). ④ `-File` 실행 시 `-Clips M1,M2`가 문자열 하나로 들어오는 잠재 버그 수정, 004 영향 UNVERIFIED. ⑤ PRE·RUN·PLAYER_FAIL 경로는 Windows에서 실행하지 않음(NOT TESTED), 서브컴 실제 실행 하네스 SHA UNRECEIVED.
 - 상태: Open. 검수 결과 UNRECEIVED, 총괄 판정 UNRECEIVED. 자체 승인 없음. Windows NOT TESTED.
+
+### KI-034 확인 요청 판정 (총괄, 2026-11-19 02:2x KST)
+- ① 승인: exit 4·UNKNOWN 재시도는 증거로만(`judged=no`), 판정은 try1 고정.
+- ② 조건부 승인: resume에서 BLOCKED run 재실행 안 함은 맞음. 단 BLOCKED 판정이 남아야 하고 그 matrix 전체 결과는 PASS가 될 수 없어야 함. 검수가 fixture B2로 확인.
+- ③ 승인: `parsed_runs.json` 형식 변경(목록 → `samples` 키를 가진 dict). 기존 004 증거를 새 parser로 다시 판정하지 않는다.
+- ④ 새 KI 후보 등록(번호 미부여): `-File` 실행 시 `-Clips M1,M2`가 문자열 하나로 들어오는 잠재 버그. 004 조건부 PASS 범위는 그대로, 영향 여부는 성능 확인 결과 전까지 UNVERIFIED.
+- ⑤ 수용: Windows NOT TESTED, 서브컴 실제 실행 파일 SHA는 다음 측정 때 수집.
+- 다음 순서(총괄): 검수 단일 범위 검토 → 비서 기록 → 총괄 SHA 확인 → CLOSED 판정. push 없음.
+
+### KI-034 ② 빈틈 자진 보고와 ④ 결과 (성능, 2026-11-19 02:2x KST)
+- ② 빈틈(성능 자진 보고): 커밋 `c51d97c` 기준 fixture B2(resume)에서 BLOCKED 판정은 남지만 matrix 종료 코드가 `rc=0`이고 matrix 전체 판정 줄이 없음. Phase A도 실패가 있는데 rc 0. 따라서 총괄 ②의 조건("matrix 전체가 PASS가 될 수 없음")은 `c51d97c`에서 **미충족**.
+- 성능 계획(4번째 커밋, UNRECEIVED): `MATRIX_VERDICT`를 이전 실행분 포함 `run_verdicts.csv` 전체에서 계산. BLOCKED 하나라도 있으면 BLOCKED(rc 2), 실패·UNKNOWN 있으면 FAIL(rc 6), 미실행 run 남으면 INCOMPLETE(rc 7), 모두 PASS_SAMPLE일 때만 PASS(rc 0). fixture에 B2=BLOCKED·rc 2, 전부 정상 시나리오만 PASS를 고정 단언으로 추가. 검수 범위는 `f47c6a1..`(새 커밋)로 확대.
+- ④ 결과(성능에 따름, 로그 기준, 서브컴 재확인 없음, 비서 미대조): 004 로그(`m1_min/matrix_log.txt` `181c3f11…`, 같은 내용의 `official_stage`·`unpacked` 사본, 폐기된 16:05·16:08 실행분)의 모든 `MATRIX_START` 줄이 `clips=M1,M1-10,M2,M2-10,M2-HB,C1`. `-Clips` 미전달로 기본 목록 6개가 정상 분리됨. 실제 실행은 M1(A/B run1–3) → M1-10, M1-10 B run1 try3에서 종료. M2는 `RUN M2` 줄이 없어 실행되지 않음. `RUN M1,M2 …` 같은 줄도 없음. 결론(성능): 004에서 `-Clips` 버그는 발현되지 않았고, M1만 단독 clip으로 실행됨. 이 결론에 대한 총괄 판정 UNRECEIVED.
+- 상태: KI-034 Open. 4번째 커밋·검수 결과·총괄 판정 UNRECEIVED. Windows NOT TESTED.
