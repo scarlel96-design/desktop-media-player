@@ -493,3 +493,10 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 내용 요지(수석에 따름): 가설 H1 cscale, H2 dGPU 미적용, H3 dither를 조건별 3회·중앙값으로 판별. 지표는 `frame-drop-count` 증가분/재생초(first_frame 뒤 10~40초, 유효 24초 이상). 앱 로그 `vo-drop`은 `vo-delayed-frame-count`이므로 판정 근거 제외. 기존 10~26/s 원 정의는 UNRECOVERED. `4b16555` 하네스는 그대로 쓸 수 없어 확장 Atomic `KI027-HARN-01` 필요.
 - 결정 대기(총괄): Q1~Q10(우선 Q1 하네스 확장, Q2 측정 빌드 `0dd719d` DIAG 여부, Q3 클립 생성, Q4 1.0/s Close 기준, Q5 MATCH-NORMALIZED 허용 여부). 검수 독립 검토 UNRECEIVED.
 - 상태: 계획 단계. 측정 BLOCKED(서브컴 미연결), Windows NOT TESTED. KI-027 OPEN 유지.
+
+### KI-027 계획서 v0.1 총괄 접수·Q5 확정 (2026-11-19 03:5x KST, 총괄 원문 요지)
+- 총괄이 계획서 SHA-256 d4189fc618760086261131938f7eb36f215ffeda7d2d57763136b28986e0e028 직접 대조 일치(총괄에 따름). 커밋 `29c3844864d9039e5ec8f2d7c5cd271991967574` 확인은 검수에 위임. 비서는 `/workspace/wt-ki027-plan`에서 커밋·부모·numstat 직접 확인함(위 항목).
+- Q5(MATCH-NORMALIZED): 권고대로 **불허** 확정.
+- Q1~Q4와 나머지 Q: 검수 독립 검토 결과 뒤 판정. 그전에는 KI027-HARN-01 착수와 클립 생성 금지.
+- 측정 BLOCKED(서브컴 미연결), Windows NOT TESTED. 검수 검토 UNRECEIVED.
+- 총괄의 정정 요청 2건은 이미 처리됨: knownGap(R5) → KG-exit3 정정은 DECISION_LOG 1721~1729행(별도 커밋, amend 없음), U-11 "28개" → 27개 정정은 커밋 `a461f05`.
