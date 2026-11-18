@@ -372,3 +372,9 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - R2(snapshot·`not_run.csv` 실행별 보존): 이번 보고에 없음. **UNRECEIVED**.
   - R4: NOT TESTED 유지(PowerShell 5.1 경로, 하네스 안 실제 exit 3·4 경로).
 - 서브컴 실제 실행 파일 SHA: UNRECEIVED. 검수 재검토(범위 `f47c6a1..6823583`): UNRECEIVED. 상태: KI-034 Open.
+
+### KI-034 5번째 커밋 배정 (2026-11-19 02:29 KST)
+- 총괄 판정: `6823583`으로 필수-1 해결. 필수-2(세 케이스, L53 제거·L110 변경 변이 사본 FAIL 결과), R1, R2 미반영, README rc 표 반영 여부 미확인. 성능이 5번째 커밋에 반영하고, 검수는 그 커밋 뒤에 `f47c6a1..` 전체를 한 번 검토(그 전 별도 검토 없음).
+- 성능 수용(성능에 따름): 필수-2 세 케이스와 기대 건수·끝 줄 고정 단언, 변이 2개 FAIL 제시. R1 exit 2 먼저 판정, `ABORTED`·`EXCEPTION` 둘 다 summary 기록. R2 snapshot·`not_run.csv` 실행별 보존과 resume 뒤 첫 실행 파일 유지 단언. R3 README에 run·matrix rc 표를 줄 번호와 함께 기재. R4 PowerShell 5.1 경로와 실제 exit 3·4 경로 NOT TESTED. push 없음.
+- 통합·디버그, 검증 사전 확인(각 봇에 따름, 읽기 전용, 판정 아님): 필수-2·R1·R2 미반영 확인. `run_matrix.ps1` L85·L164 snapshot, L32 `not_run.csv` 고정 파일명. 통합·디버그는 `6823583`이 총괄 지시보다 먼저 만들어진 것으로 봄(비서 미확인).
+- 상태: KI-034 Open. 5번째 커밋 UNRECEIVED, 재검수 UNRECEIVED. Windows NOT TESTED.
