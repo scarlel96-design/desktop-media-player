@@ -378,3 +378,30 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 성능 수용(성능에 따름): 필수-2 세 케이스와 기대 건수·끝 줄 고정 단언, 변이 2개 FAIL 제시. R1 exit 2 먼저 판정, `ABORTED`·`EXCEPTION` 둘 다 summary 기록. R2 snapshot·`not_run.csv` 실행별 보존과 resume 뒤 첫 실행 파일 유지 단언. R3 README에 run·matrix rc 표를 줄 번호와 함께 기재. R4 PowerShell 5.1 경로와 실제 exit 3·4 경로 NOT TESTED. push 없음.
 - 통합·디버그, 검증 사전 확인(각 봇에 따름, 읽기 전용, 판정 아님): 필수-2·R1·R2 미반영 확인. `run_matrix.ps1` L85·L164 snapshot, L32 `not_run.csv` 고정 파일명. 통합·디버그는 `6823583`이 총괄 지시보다 먼저 만들어진 것으로 봄(비서 미확인).
 - 상태: KI-034 Open. 5번째 커밋 UNRECEIVED, 재검수 UNRECEIVED. Windows NOT TESTED.
+
+### KI-034 검수 재검수 FAIL(`6823583`)과 성능 5번째 커밋 수신 (2026-11-19 02:55 KST)
+- 검수 재검수 `f47c6a1..6823583`(검수에 따름): **FAIL**. 필수-1 PASS(fixture 130/130 재현, `/tmp/k4-base.log`, SHA 일치). FAIL 사유: 필수-2 미반영 — 새 fixture에 변이 2개를 넣은 사본 모두 130/130 PASS로 미검출(`run_matrix.ps1` L59 교차검사 제거 `/tmp/k4m1`·`/tmp/k4-m1.log`, L119 정지를 try1 한정 `/tmp/k4m2`·`/tmp/k4-m2.log`). R1 미반영(`hevc_ab_run.ps1` diff 0줄, abort가 catch의 BLOCKED를 덮어쓰고 예외 은폐). R2 미반영(L85·L164 snapshot, L32 `not_run.csv` 고정 이름). README rc 표는 다음 커밋에서 확인. R4·Windows NOT TESTED. 검수 증거 파일은 비서 미대조.
+- 성능 5번째 커밋 `58807b5f93d00ec394a4b72c17d98143a08bf46b`(부모 `68235831a1275d7350134f33d1d9b150106f461e`), "KI-034 review fixes: exit-0 lies, retry exit 2, R1 exception-before-abort, per-invocation files, rc tables". 로컬 전용, remote 없음, push 없음, 서브컴 미접촉, Windows NOT TESTED.
+- 비서 대조: `6823583..58807b5` 12개 파일 +1592/−506 일치(`hevc_ab_run.ps1` +13/−6, `run_matrix.ps1` +19/−11, `parse_results.py` +16/−11, `run_fixture.py` +112/−8, `README.txt` +32/−3, 새 파일 `MUTATION_RESULT.txt`·`fake_player.sh`·`real_run_lib.ps1`·`run_mutations.sh`). 저장소 전체 28개 파일 SHA-256이 성능 보고값과 모두 일치. 주요 값:
+  - `hevc_ab_run.ps1` 98db37455950b288cd3cff1c7ea7f7bd9db2541dda0c4c62789b87815b273d4e
+  - `run_matrix.ps1` d8754afa97bc73cd591409103ddc4e30346ad0104a02f4a34228aeaad88ed76c
+  - `parse_results.py` f92875089c497cc5fbce8f678850e944025106660037cb49822c8bd64bc7fd35
+  - `README.txt` c14ff99071080f4a79aa351e94dc8b4f9c61207b6fa47473e8d6ee89244f2309
+  - `fixture/run_fixture.py` 55ce848f89e5b9cbb22bb4f6dc7410b3663c6780f5dc14a4254e5a8aaa062deb
+  - `fixture/run_mutations.sh` e2f21db5d567336781926ce3b4cc5caff9b635bdb6d7d13b08b7825e4d5a0702
+  - `fixture/real_run_lib.ps1` 3850a23c94ed3cc6710e78c4e6f7f7c7498def7628574726f459d459eb8304d9
+  - `fixture/fake_player.sh` fcae91a732b18210cf63e11e8a99034dd21051efee59bba970b5cfe2603e7fbe
+  - `fixture/fake_run.ps1` cb56831feabf3cf4816f7d2f9586e6eb70783ebbbfbd6c1c2c0eb8c3d02b0bd8
+  - `fixture/FIXTURE_RESULT.txt` 5b11a1429dc8c8cdddffd90d266ee9fd1c32e2750d407dd69b67bda0993fb83d
+  - `fixture/MUTATION_RESULT.txt` d4a26a15697c2bc4c902a542b89b65a497088988e6cc7a58a176a3bd58c3f9c1
+  - `fixture/NEGATIVE_CONTROL_RESULT.txt` 8cf58102121ac222d10fbab009fe01a1cead16d8a9361d2661a7baf8d3446b89
+  - 전체 목록 대조 파일: `/tmp/scribe-ki034-v5.sha`
+- 결과 파일 끝 줄(비서 확인, 재실행 안 함): fixture `TOTAL_ASSERTIONS=162 PASSED=162 FAILED=0`. 변이 결과에 FAILED=9, 6, 1과 `MUTATIONS_ALL_DETECTED=yes`. 음성 대조 `TOTAL_ASSERTIONS=162 PASSED=124 FAILED=38`. 재실행 결과(`/tmp/v5-fx.log`, `/tmp/v5-mut.log`)는 성능에 따름.
+- 변이(성능에 따름): M1 교차검증 삭제(L65) 9/162 FAIL, M2 정지 조건 L125 try1 한정 6/162 FAIL, M0 마지막 시도 판정 38/162 FAIL, M3 R1 순서 되돌림 1/162 FAIL.
+- 필수-2 새 케이스(성능에 따름): (a) exit 0·summary 없음, (b) exit 0·`EXIT_CODE=3` → 둘 다 UNKNOWN, SUMMARY_MISMATCH, matrix FAIL rc 6. (c) try1 3·try2 2 → run ABORTED_EXCLUDED, try3 없음, matrix BLOCKED rc 2, 이후 3 run NOT_RUN.
+- R1(성능에 따름): catch L162 예외 저장·exit 2, summary L214 `ABORTED=`, L215 `EXCEPTION=`, L217 exit 2 판정이 L218 aborted보다 먼저. 테스트 훅 `-LibPath`(기본 `lib.ps1`). 스텁 lib과 가짜 플레이어로 rc 0/3/3/2/4/4 확인 — Linux 로직 검증일 뿐 Windows 동작 아님.
+- R2(성능에 따름): snapshot과 `not_run`을 invocation ID별 파일로 분리, A2·B2에서 resume 후 첫 실행 파일 불변 단언.
+- R3(성능에 따름): README에 run·matrix rc 표와 줄 번호 기재. 내용 적합성은 검수 판단 대상.
+- R4 NOT TESTED(README 기재, 성능에 따름): PowerShell 5.1(`-PsExe powershell.exe`), Windows 실제 exit 3·4 경로(박스에서는 스텁), 실제 `lib.ps1`(초기 BLOCKED 경로만 Linux 로드), 서브컴.
+- **총괄 판정 요청 — 규칙 변경(성능 제안, 미승인):** matrix BLOCKED 조건을 "run 판정 BLOCKED"에서 "어느 시도든 BLOCKED(재시도 포함)"로 확대(`run_matrix.ps1` L184, `parse_results.py` 동일). run 판정은 여전히 try1만 사용. MATRIX_END에 `NON_OK_ATTEMPTS`, `BLOCKED_ATTEMPTS` 필드 추가, 기존 기대 끝 줄 모두 갱신. 총괄 판정 UNRECEIVED.
+- 상태: KI-034 Open. 검수 재검수(`f47c6a1..58807b5`) UNRECEIVED. Windows NOT TESTED.
