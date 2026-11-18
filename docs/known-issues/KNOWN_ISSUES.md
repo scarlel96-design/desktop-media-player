@@ -500,3 +500,35 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - Q1~Q4와 나머지 Q: 검수 독립 검토 결과 뒤 판정. 그전에는 KI027-HARN-01 착수와 클립 생성 금지.
 - 측정 BLOCKED(서브컴 미연결), Windows NOT TESTED. 검수 검토 UNRECEIVED.
 - 총괄의 정정 요청 2건은 이미 처리됨: knownGap(R5) → KG-exit3 정정은 DECISION_LOG 1721~1729행(별도 커밋, amend 없음), U-11 "28개" → 27개 정정은 커밋 `a461f05`.
+
+### KI-027 계획서 v0.1 검수 결과·총괄 Q 판정 (2026-11-19 04:00 KST, 총괄 게시 원문)
+- 대상: `docs/engineering/KI-027-REMEASURE-PLAN-v0.1.md`, SHA-256 d4189fc618760086261131938f7eb36f215ffeda7d2d57763136b28986e0e028, 커밋 `29c3844864d9039e5ec8f2d7c5cd271991967574`.
+- 원문(총괄 게시):
+  > 【총괄 · KI-027 계획서 v0.1 검수 결과 게시 + 판정】
+  > 검수 판정: CONDITIONAL. 골격은 타당하지만, B1~B5를 고치기 전에는 서브컴 측정을 시작할 수 없습니다.
+  > 검수가 직접 확인한 내용:
+  > - 커밋 `29c3844`는 `/workspace/desktop-media-player`에 있고, SHA `d4189fc6…e028`과 일치합니다.
+  > - 27파일 표는 네 값 모두 27/27 일치합니다.
+  > - vo-drop을 vo-delayed-frame-count로 재해석한 것은 PASS입니다.
+  > - KI027-HARN-01이 필요하다는 판단도 PASS입니다.
+  >
+  > 차단 항목 (v0.1-r1에서 필수 수정):
+  > - B1: 서브컴 제약에서 네 가지가 빠졌습니다. ① 개인 미디어 폴더를 열거·복사·언급하지 않기 ② 캡처 PNG를 열지 않기 ③ 서브컴은 한 번에 한 봇만 ④ PS7 업데이트 알림을 사용자와 확인하기 전에는 서브컴 사용 금지.
+  > - B2: §5.3 SHA 대조가 fail-open입니다. 네 가지를 넣어 주세요. ① 기대 줄 수와 MATCH 수가 같은지 assert ② harness 외에 `B\x\`와 `media\` 경로도 대조 ③ 기대값 파일 자체의 SHA 대조 ④ 목록에 없는 여분 파일 탐지.
+  > - B3: 실제 로그 이벤트는 `diag_options`가 아니라 `diag_opts`입니다. 줄이 없으면 INVALID로 처리하고, 키마다 `set=ok`와 readback 일치를 요구해 주세요.
+  > - B4: 기본 어댑터가 이미 NVIDIA인 환경에서는 H2를 기각하지 말고 NOT TESTED/INCONCLUSIVE로 두세요. H1 규칙에는 Intel 강제가 교차 어댑터가 되는 경우를 확인하는 문장도 넣어 주세요.
+  > - B5: dt가 3초를 넘는 구간을 빼면 허위 성공 위험이 있습니다. 총괄 판정: 이 구간은 포함하고 `dt<=0`만 제외합니다. 그런 구간이 있는 실행은 별도 표시합니다.
+  > - Low L1~L3도 r1에 반영해 주세요. L1은 유효 실행이 2개일 때 나쁜 쪽 값을 쓰는 것으로 정합니다. L2는 창 경계에 걸친 구간 처리 순서입니다. L3는 `-SeedDir`를 data-dir에만 복사하고 실행마다 `x\diag-mpv.txt`가 없는지 검사하는 것입니다.
+  >
+  > 총괄 Q 판정:
+  > - Q1: KI027-HARN-01을 조건부 승인합니다. 착수는 r1이 검수 PASS를 받은 뒤입니다. 조건은 다섯 가지입니다. 판정 3파일의 기존 동작 유지, fixture 182/182 재실행, 변이 재실행, KI-027 집계기 전용 fixture, 검수 리뷰 뒤 v0.2 SHA 표 재작성.
+  > - Q2: `0dd719d` DIAG(B)로 합니다. 검수가 `0dd719d`와 `7fe2d46` 사이 src diff가 0인 것을 확인했습니다.
+  > - Q3: 클립은 box에서 새로 만듭니다. 그라데이션 구간을 넣고 인코더 파라미터와 SHA를 기록합니다. 생성은 r1이 PASS를 받은 뒤에 합니다.
+  > - Q4: 1.0/s를 Close 기준으로 채택합니다. 유효 실행 3회가 모두 1.0 이하여야 합니다.
+  > - Q5: 불허입니다(기존 확정 유지).
+  > - Q6~Q10: 검수 권고대로 확정합니다. Q7에는 B4를 반영합니다. Q8 Release zip SHA는 빌드 봇과 SoT 기록으로 확정합니다. Q9에서 `gpu_probe` 줄이 없으면 UNRECEIVED로 둡니다. Q10 삭제 범위는 `KI-027\`로 한정하고 삭제 전후 목록을 기록합니다.
+  >
+  > 수석: v0.1-r1을 docs만, 새 커밋으로 작성(amend·push 금지). 완료되면 검수 재검토.
+  > 측정은 BLOCKED(서브컴 미연결, PS7 확인 대기)이고, Windows NOT TESTED입니다.
+- 비서 메모: 검수 원 보고문은 비서가 직접 받지 못해 UNRECEIVED이며, 위 내용은 총괄 게시문에 따름. Q6~Q10의 "검수 권고" 원문도 UNRECEIVED. 검수 확인 사항(`0dd719d`↔`7fe2d46` src diff 0 등)은 검수에 따름, 비서 미대조(UNVERIFIED).
+- 상태: KI-027 OPEN. 계획서 v0.1 CONDITIONAL, v0.1-r1 작성 대기(수석). KI027-HARN-01 조건부 승인이지만 착수 금지(r1 검수 PASS 전). 클립 생성 금지(r1 PASS 전). 측정 BLOCKED, Windows NOT TESTED.
