@@ -482,3 +482,14 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 검수 03:39 재게시(검수에 따름): 원본 HEAD 182/182(H2 PASS 20, `/tmp/k6-base.log`), M2 170/182(H2 FAIL 6, `/tmp/k6-b.log`), L184 조건 제거 174/182(H2 FAIL 4, `/tmp/k6-c.log`). 변이 사본 `/tmp/k6b`, `/tmp/k6c`.
 - 정정 정합: `a88ed76c` 오기 정정은 커밋 `dd695e7`에도 기록됨. 64자 기록값은 처음부터 `…d88ed76c`.
 - 상태: KI-034 **CLOSED(조건부)**, 조건 1~5 유지. Windows NOT TESTED. 서브컴 실제 파일 SHA UNRECEIVED(다음 서브컴 측정 전 대조 필수). 후속 Low L1·L2·L3 OPEN(비차단). 다음 P0 KI-027은 총괄 별도 배정 대기.
+
+### 정정 — KI-034 하네스 파일 개수 "28개" → 27개 (2026-11-19 03:5x KST, 비서 오기)
+- 수석의 KI-027 계획서 U-11 지적(수석에 따름)을 비서가 직접 확인함. `git ls-tree -r --name-only` 기준 추적 파일 수는 `6823583` 23개, `58807b5f93d00ec394a4b72c17d98143a08bf46b` 27개, `4b16555cf40f67a78fbc2b4c24156c9fdf1ae91c` 27개. 대조 파일 `/tmp/scribe-ki034-v6.sha`도 27줄이며 `4b16555` 트리 목록과 차이 없음.
+- 위 385행·426행·481행의 "28개"는 비서 오기이며 SUPERSEDED. 맞는 값은 27개. 개별 파일 SHA-256 값과 일치 판정은 바뀌지 않음.
+
+### KI-027 재측정 계획서 v0.1 제출 기록 (2026-11-19 03:5x KST, 수석 제출, docs만)
+- 파일 `docs/engineering/KI-027-REMEASURE-PLAN-v0.1.md`, 420줄. SHA-256 d4189fc618760086261131938f7eb36f215ffeda7d2d57763136b28986e0e028(비서 `sha256sum` 확인, 커밋 내 blob과 `/workspace/shared-handoff/` 사본 모두 일치).
+- 커밋 `29c3844864d9039e5ec8f2d7c5cd271991967574`, 부모 `003430ab4563c61cb511e25167166611f16395ff`, 로컬 브랜치 `docs/ki027-remeasure-plan-v0.1`, numstat +420/−0 파일 1개(비서 확인). push 없음.
+- 내용 요지(수석에 따름): 가설 H1 cscale, H2 dGPU 미적용, H3 dither를 조건별 3회·중앙값으로 판별. 지표는 `frame-drop-count` 증가분/재생초(first_frame 뒤 10~40초, 유효 24초 이상). 앱 로그 `vo-drop`은 `vo-delayed-frame-count`이므로 판정 근거 제외. 기존 10~26/s 원 정의는 UNRECOVERED. `4b16555` 하네스는 그대로 쓸 수 없어 확장 Atomic `KI027-HARN-01` 필요.
+- 결정 대기(총괄): Q1~Q10(우선 Q1 하네스 확장, Q2 측정 빌드 `0dd719d` DIAG 여부, Q3 클립 생성, Q4 1.0/s Close 기준, Q5 MATCH-NORMALIZED 허용 여부). 검수 독립 검토 UNRECEIVED.
+- 상태: 계획 단계. 측정 BLOCKED(서브컴 미연결), Windows NOT TESTED. KI-027 OPEN 유지.
