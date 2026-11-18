@@ -283,3 +283,11 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - 그 폴더의 `hevc_ab_run.ps1` = `3cfe168a15232e2c4d7dee5c6f8c7d34b2bbb3b783e8d202ab856e39ea60bc35`(7,432 B). 성능이 실행본이라 한 `378b008b…`(22:10, 10,818 B)와 다름. 차이(검수에 따름): GPU 샘플러, 볼륨 prefs 판독, `already exists` 줄(L23 vs L31).
   - 그 폴더의 `run_matrix.ps1` = `de4e0892…` 역시 16:21 사본이다. 따라서 "첫 matrix(23:34)에 실제 쓰인 판이 `de4e0892…`"라는 앞 절 서술도 사본 SHA일 뿐 실행본 확인이 아니다(UNVERIFIED). 두 번째 판 `410cf9f4…`는 증거 폴더와 zip 모두에 없음.
 - M1 B 판정 근거인 플레이어 로그는 하네스와 별개이므로 004 판정(B, M1 8bit)은 유지(검수 의견). 서브컴 실제 실행 파일 SHA는 10bit 재측정 때 함께 수집.
+
+### KI-034 P0 배정·완료 조건 확정 (2026-11-19 02:0x~02:1x KST)
+- 배정(총괄에 따름): 담당 성능 최적화 봇(하네스 작성자), 검토 검수 봇, 기록 비서 봇. 기준은 위 KI-034 정의 원문(L234–L238, 블록 SHA `eff9b1988dda36d87b3e98f55ca49dca0425f8b8b72a17c12d4b348d686b7bb9`). 이번 배정에서 서브컴 실행 없음, Windows NOT TESTED.
+- 총괄 최초 완료 조건: ① 재시도마다 시도 횟수와 각 실패를 증거에 남기고 첫 시도 결과로 판정. ② exit 3(Codex 감지 자체 중단)과 exit 4(플레이어 실패)를 구분 기록하고, 중단 run은 PASS 표본에서 빼되 따로 보존. ③ 비서 컴퓨터에서 고장 주입 fixture로 실패가 숨겨지지 않음을 보임. ④ 새 커밋만, push 없음. 나중에 서브컴 실행 시 격리 data-dir, 실제 prefs·resume 무접촉, 시스템 음소거·볼륨 변경 금지.
+- 정의와 배정의 차이(비서 지적): 정의·보충에는 exit 4가 없고 exit 2가 "예외 또는 SHA 불일치(성능에 따름)"로 적혀 있음. 실제 exit 코드 체계는 성능의 하네스 코드 확인 대기(UNRECEIVED).
+- 추가 완료 조건(검수 기준, 총괄 확정): exit 2를 exit 3·4와 따로 분류하고, 분류되지 않는 코드는 UNKNOWN(PASS 금지). 중단 run 보존 폴더는 다음 run이 지우거나 덮어쓰지 못함. fixture는 exit 2·3·4 각각 첫 시도 실패·두 번째 성공 사례를 넣고 최종 판정이 FAIL 또는 BLOCKED여야 함. 러너는 기대 건수를 고정해 단언. 커밋과 함께 하네스 파일 각각의 SHA-256 64자 전체 제출. 서브컴 NOT TESTED.
+- 통합 메모(통합에 따름, 차단 아님): 하위 스크립트를 `pwsh -Command ". 'x.ps1'"` 또는 dot-source로 부르면 내부 `exit 3`/`exit 4`가 1로 보일 수 있음(통합 재현 dot=1, file=3). 하위 호출은 `-File` 또는 `& 'x.ps1'; $LASTEXITCODE`로. 검수는 fixture의 2/3/4가 하위 스크립트 안의 실제 `exit`로 만들어졌는지 함께 확인 요청됨.
+- 상태: Open. 수정 커밋 UNRECEIVED.
