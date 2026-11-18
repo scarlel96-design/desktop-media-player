@@ -440,3 +440,15 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 총괄 지시: 검수는 증분 검수 때 fixture와 변이를 직접 재실행(커밋된 변이 결과는 아직 아무도 재실행 안 함). M2와 L184 any-attempt 조건 제거 변이가 H2 단언에서 잡히는지 확인.
 - 총괄: Low 2건(EXCEPTION 개행 escape, InvId 충돌 확인)은 차단 아님, 후속 항목. 검수 PASS와 비서 기록 후 KI-034 CLOSED 판정 예정.
 - 상태: KI-034 Open. 검수 증분 결과 UNRECEIVED. push 없음. Windows NOT TESTED.
+
+### KI-034 검수 증분 PASS와 SHA 축약 재정정 (2026-11-19 03:38 KST)
+- 통합·디버그 재대조(통합·디버그에 따름): 총괄 정정문의 `run_matrix.ps1` 축약 `d8754afa…a88ed76c`도 끝자리가 틀림. 실제 끝 8자리는 `d88ed76c`. 64자 값 `d8754afa97bc73cd591409103ddc4e30346ad0104a02f4a34228aeaad88ed76c`는 비서 `sha256sum` 값(커밋 `0d2ae25`)과 같고, 검수도 같은 값을 계산함. 위 항목(커밋 `5e8e735`)의 "축약 SHA 정정은 64자 값과 같음" 서술은 `run_matrix.ps1`에 한해 SUPERSEDED(총괄 축약 표기 오기, 64자 기록값은 변경 없음). `hevc_ab_run.ps1` 98db37455950b288cd3cff1c7ea7f7bd9db2541dda0c4c62789b87815b273d4e, `parse_results.py` f92875089c497cc5fbce8f678850e944025106660037cb49822c8bd64bc7fd35 변경 없음.
+- 검수 증분 `58807b5..4b16555`(검수에 따름, box pwsh 7.4.6 Linux에서만): **PASS**. 이로써 `f47c6a1..4b16555` 전체 **조건부 PASS**, 남은 조건은 NOT TESTED 항목뿐.
+  - HEAD `4b16555`, working tree clean, 바뀐 5개 파일 SHA 일치, 판정 로직 3개 파일 SHA 불변.
+  - fixture 재실행 182/182 PASS, H2 단언 20개(`/tmp/k6-base.log`).
+  - 변이 재실행: M2(정지 조건 try1 한정) 12 FAIL, H2에서 try3 생성·`all_exits=3;2;0` 검출(`/tmp/k6-b.log`). L184 `-or $attBlocked -gt 0` 제거 8 FAIL, H2 matrix rc 6과 parser BLOCKED·`matrix_verdict.txt` FAIL 불일치 검출(`/tmp/k6-c.log`). 총괄 03:08 지시(변이 직접 재실행)를 충족.
+  - README L44–51 규칙 세 가지와 지정 문구 확인.
+  - Low(차단 아님, 후속 권고): README UTF-8(비ASCII, BOM 없음)은 서브컴 PowerShell 5.1이나 메모장에서 글자가 깨질 수 있음(실행 영향 없음). L1 `EXCEPTION` 개행 escape, L2 InvId 충돌 확인 범위 미해결.
+  - NOT TESTED: PowerShell 5.1, Windows 실제 exit 3·4 경로, 실제 `lib.ps1`, 서브컴. UNRECEIVED: 서브컴 실제 사용 파일 SHA.
+  - 검수 증거 파일은 비서 미대조.
+- 상태: KI-034 Open, 총괄 CLOSED 판정 대기(UNRECEIVED). push 없음. Windows NOT TESTED.
