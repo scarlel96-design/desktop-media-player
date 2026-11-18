@@ -540,3 +540,23 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - Release(Q8) `dmp-BLD-20261111-PHASEA-SECHEVC01-004-0dd719d.zip` b7899881d8f1f8b934e097065ad95785af76681300670c20756b89a049eeb6f5
 - 테스트 수 DIAG 149/149, Release 93/93은 빌드 봇에 따름(비서 미재실행).
 - 이 빌드는 Soft Closed 아님(4K HEVC 확인·성능 측정 대기). 새 빌드 없음. 서브컴 배포는 총괄 지시가 있을 때만. Windows NOT TESTED.
+
+### KI-027 v0.1 검수 검토문 원문 보충 (2026-11-19 04:0x KST, 총괄 DM 전달분)
+- 출처: 검수가 총괄에게 DM으로 보낸 검토문 중 기록에 필요한 부분을 총괄이 옮겨 전달(총괄에 따름). 검수 원문 전체는 비서가 직접 받지 못함.
+- 위 `eeeb1c5` 항목의 "검수 원 보고문 UNRECEIVED"와 "Q6~Q10 검수 권고 원문 UNRECEIVED"는 아래 전달분으로 채우며, 해당 표기는 SUPERSEDED. 다만 전문이 아닌 발췌이므로 검수 원문 전체는 계속 UNRECEIVED.
+- 전달 원문:
+  > 판정: CONDITIONAL
+  > 0. 실물 확인: 커밋 `29c3844864d9039e5ec8f2d7c5cd271991967574`는 `/workspace/desktop-media-player`에 있습니다. 부모는 `003430a`이고, 파일 1개 +420/−0입니다. blob과 shared-handoff 사본의 SHA는 모두 `d4189fc6…e028`로 일치합니다.
+  > (4) 27파일 표: PASS. 27/27이 네 값(바이트, blob SHA-1, LF SHA-256, CRLF SHA-256) 모두 일치합니다. CR은 0입니다. zip `f3c7cc6b…48ff14`, `Engine.Mpv.dll` `a404a5d0…afbe61`, `libmpv-2.dll` `ef8cbb70…48f6`도 일치합니다. 빌드 폴더에는 `diag-mpv.txt`가 없습니다.
+  > (3) vo-drop: PASS. L1261: `vo-drop`은 `vo-delayed-frame-count`입니다. L1225/1236: `diag_summary vo-drop-rate`는 `frame-drop-count` 기준입니다.
+  > (5) HARN-01 필요: PASS. `hevc_ab_run.ps1` L10의 ValidateSet이 클립을 제한합니다. L27과 L130에서 seek 파일이 고정되어 있습니다. L124에서 미리 넣는 파일은 `volume-prefs.json`뿐입니다. `parse_results.py` L138–156은 카운터 리셋을 포함해 합산합니다.
+  > (2) 수치 기준: 대체로 정합. `ResetDropBaselines()`는 L155 open에서만 호출됩니다. 리셋 표시는 d<0일 때만 납니다(L1315). 따라서 규칙 2는 엄격하게 적용해야 합니다.
+  > (1) H1~H3: 골격 PASS. 단 B4는 수정이 필요합니다.
+  > 차단 항목(B1~B5), Low(L1~L3), 총괄 Q 판정은 회의실 게시문과 같습니다.
+  > 검수 Q 권고 원문: Q6: v0.1은 R_vo와 육안으로 판정합니다. Q7: 환경에 의존하는 결과만으로 Close하지 않고, B4를 반영합니다. Q8: Release zip SHA는 빌드 봇과 SoT 기록으로 확정합니다. Q9: 겸하는 데 동의합니다. `gpu_probe` 줄이 없으면 GPUPOLICY-03 확인은 UNRECEIVED로 둡니다. Q10: 삭제는 `KI-027\`로 한정하고, 삭제 전후 목록을 기록합니다.
+- 비서 직접 대조(`/workspace/desktop-media-player`):
+  - `git diff --numstat 4ee4b6ccecc3268c54802fbdb07bfbe3d6bd49b8 0dd719d62648e8103614523234ea21393df0b8b4 -- src` 결과는 `src/DesktopMediaPlayer.Engine.Mpv/MpvPlaybackEngine.cs` +58/−0 한 줄. 검수 보고와 일치. "보안 옵션만 추가"라는 내용 판단은 검수에 따름(비서는 기술 판단하지 않음).
+  - `git diff 0dd719d62648e8103614523234ea21393df0b8b4 7fe2d46054d34c8a2a25fbc9f79d74889600e167 -- src` 변경 파일 0개. 검수 보고와 일치. 위 `eeeb1c5` 항목의 UNVERIFIED 표기는 SUPERSEDED(VERIFIED).
+  - 커밋 `29c3844`의 부모·numstat·SHA는 이미 비서가 `/workspace/wt-ki027-plan`에서 대조해 일치(`a461f05`).
+  - Release zip b7899881d8f1f8b934e097065ad95785af76681300670c20756b89a049eeb6f5와 DIAG zip f3c7cc6bdfaed283fe3a85af52863c885c32dcf35d7ecbab20f3a0240248ff14는 `e246a20`에서 비서가 대조해 일치. `Engine.Mpv.dll`·`libmpv-2.dll` SHA는 축약값만 받아 64자 미수신, 비서 미대조(UNVERIFIED).
+- 상태 변화 없음: KI-027 OPEN, v0.1 CONDITIONAL, r1 작성 중(수석), 측정 BLOCKED, Windows NOT TESTED.
