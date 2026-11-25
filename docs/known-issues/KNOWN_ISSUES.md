@@ -568,3 +568,13 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 남은 사항(수석에 따름): UNVERIFIED 18건(U-17 readback 문자열 일치, U-18 디스플레이 어댑터 확정 방법 신규), UNRECOVERED 4건. §5.3 스크립트는 box pwsh 7.4에서만 확인, PS 5.1 미확인(U-10). `deploy_builds.ps1`은 A·B 빌드를 모두 요구하고 Root 고정이라 HARN-01 범위에 포함(§5.4). 목록 기대 줄 수 46줄(Release 배포 시 47줄), v0.2에서 확정.
 - 통합 B3 사실 확인(통합에 따름, 같은 시각 회의실): `0dd719d`↔`7fe2d46` src diff 빈 결과를 통합도 직접 대조(비서 `6a103bc` 대조와 일치). `diag_opts` 줄은 한 실행에 최소 2개(`MpvPlaybackEngine.cs` L1170/L1178/L1208, `#if DMP_DIAG`). 제안: 판정 대상은 적용 결과 줄(③)로 한정, `none`·`read_error`·`source=none`이면 주입 조건(K3·K4·K6~K8) INVALID, 기대 키 `rejected`도 INVALID, readback 비교 방식(완전 일치 또는 키별 허용 표기)을 r1에 명시 필요. 이 제안이 r1에 반영됐는지는 비서 미판단(검수 재검토 대상).
 - 상태: 검수 재검토 대기(UNRECEIVED). HARN-01 착수·클립 생성은 r1 PASS 뒤. 측정 BLOCKED, Windows NOT TESTED. KI-027 OPEN.
+
+### 2026-11-25 22:09 KST · KI-027 계획 v0.1-r1 검수 재검토 PASS (총괄 통보)
+- 대상: 커밋 `393e2214db51b17cb90c83c2c005ec455188c7b8`, `docs/engineering/KI-027-REMEASURE-PLAN-v0.1-r1.md` SHA-256 `26d1b75d55063fbbd60acf60b703f6a3760f258c2abae838b354ec1cf5b8fed3` (22:27 KST 비서 직접 재계산, 일치).
+- 판정(검수, 총괄에 따름): PASS, 차단 사유 없음. 부록 A 32개 전부 대조 일치. `ki027_sha_check.ps1`은 box pwsh 7.4.6에서 21가지 경우로 실행해 fail-closed 확인(검수에 따름, 비서는 재실행 안 함).
+- 비차단 후속: L4~L10, K1-N. HARN-01과 v0.2에서 반영. 총괄 판정 3건:
+  - L9: `diag_opts` 쌍이 여러 번 나오면 모두 통과해야 하며, 하나라도 실패하면 INVALID.
+  - L10: `R/`에는 zip만 두고, 육안 확인은 `post` 다음의 별도 단계로 진행.
+  - K1-N: 매트릭스에 추가.
+- 다음 단계: KI027-HARN-01을 성능 봇에 배정. 로컬 저장소 `/workspace/perf-harness-ki034`에서 `4b16555cf40f67a78fbc2b4c24156c9fdf1ae91c` 기준, push 없음.
+- 상태: 측정 BLOCKED(서브컴 미연결), Windows NOT TESTED, PS 5.1 미확인(U-10). KI-027은 OPEN 유지.
