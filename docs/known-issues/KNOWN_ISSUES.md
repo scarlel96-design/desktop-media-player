@@ -578,3 +578,11 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
   - K1-N: 매트릭스에 추가.
 - 다음 단계: KI027-HARN-01을 성능 봇에 배정. 로컬 저장소 `/workspace/perf-harness-ki034`에서 `4b16555cf40f67a78fbc2b4c24156c9fdf1ae91c` 기준, push 없음.
 - 상태: 측정 BLOCKED(서브컴 미연결), Windows NOT TESTED, PS 5.1 미확인(U-10). KI-027은 OPEN 유지.
+
+### 2026-11-25 22:28 KST 이후 · KI027-HARN-01 `4b16555..595ddb2` 검수 CONDITIONAL (총괄 통보)
+- 검수에 따름: fixture 182/182, 104/104 재실행 확인, mutation 모두 검출. `595ddb2` 전체 SHA와 파일 SHA는 비서 미확인(UNVERIFIED).
+- 차단 B1(측정 차단): 실제 DIAG 로그에 `first_frame ok`가 2줄 찍히는데 집계기는 이를 모두 INVALID로 처리함. fixture가 실제 로그와 반대로 작성돼 있었음.
+- 차단 M1: visual 단계에 Codex 확인이 빠져 있음.
+- 총괄 판정: (1) 검수 권고대로 연속 2줄이고 간격이 50ms 이하이면 1 event로 본다. `render_path phase=first_frame`는 정확히 1회여야 한다. (2) `gpu-policy-*`는 G2에서 빼고, 시드에 들어오면 BLOCKED.
+- 후속: 성능 봇이 새 커밋으로 수정하고 검수가 재확인. 판정 내용은 수석이 v0.2 문서에 반영 예정.
+- 상태: HARN-01 미완료(CONDITIONAL), 측정 BLOCKED, Windows NOT TESTED, push 없음.
