@@ -586,3 +586,44 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 - 총괄 판정: (1) 검수 권고대로 연속 2줄이고 간격이 50ms 이하이면 1 event로 본다. `render_path phase=first_frame`는 정확히 1회여야 한다. (2) `gpu-policy-*`는 G2에서 빼고, 시드에 들어오면 BLOCKED.
 - 후속: 성능 봇이 새 커밋으로 수정하고 검수가 재확인. 판정 내용은 수석이 v0.2 문서에 반영 예정.
 - 상태: HARN-01 미완료(CONDITIONAL), 측정 BLOCKED, Windows NOT TESTED, push 없음.
+
+## KI-027 판정 묶음 기록 (2026-11-25 23:2x ~ 2026-11-26 08:12 KST, 총괄 DM 기준, 비서 기록 2026-11-26 08:1x KST)
+비서 직접 확인 기준: 커밋 해시는 `git rev-parse`, 파일·증거·media SHA-256은 `sha256sum`으로 2026-11-26 08:1x KST에 재계산했다. "목록 SHA"는 계산 방식을 받지 못해 재계산하지 않았다(UNVERIFIED).
+
+### 1. KI027-HARN-01 CLOSED (조건부 PASS) · 2026-11-25 23:2x KST 총괄 판정
+- 범위 `4b16555cf40f67a78fbc2b4c24156c9fdf1ae91c..f20f9f620e5765469bed3369d13dcd123f3d42aa`. r2는 `595ddb28d37e354d0db0edce0ad8b4a9c2b27ff4..f20f9f6`(커밋 `809152a`, `f20f9f6`). 목록 SHA `45bdeb925934e756d888eeb4af16e78ed7b818be4f5deb08640ba811eff00550`(총괄에 따름, UNVERIFIED).
+- 검수 재검수(검수에 따름): fixture 182/182, 123/123 통과, 변이 전부 검출. 변이 수는 최초 통보 13종에서 15종으로 정정(총괄 23:5x KST 정정, "13종"은 SUPERSEDED).
+- 조건: Windows / PS 5.1 / 실제 exit 3·4 / visual 실제 실행 / 서브 PC NOT TESTED. 검수 Low a~e는 v0.3 후속. push 없음.
+
+### 2. KI-027 계획 v0.2 검수 CONDITIONAL · 2026-11-25 23:5x KST
+- 커밋 `255db00`, `docs/engineering/KI-027-REMEASURE-PLAN-v0.2.md` 826줄, SHA-256 `6b9c6123519b81c5f67e403a7d623176352824c647ae3a5bd77983ad286265c1`(비서 재계산 일치). 문서 차단 없음. 측정 전 필수 보완: C1(results 보관 절차), C2(재배포 → pre1).
+- 총괄 확정: U-20 기대 줄 수 A+ = R 없음 64, R 있음 65(box 실증, media SHA는 당시 UNVERIFIED, Windows NOT TESTED). U-21·집계기 plan 필드·README L88·L124는 HARN-02로 이관. U-25는 배치 → pre1 순서. L8 강화 수용. U-27 변이 재실행 PASS(증거 `U27_mutations_f20f9f6.txt` SHA-256 `b3b120f93f3357bc668a058a9d10192b486839970b22e68742543779ed120742`, 비서 재계산).
+
+### 3. KI-027 계획 v0.2-r1 검수 PASS · 문서 Gate 통과 · 2026-11-26 00:0x KST
+- 커밋 `863bb6b`, `docs/engineering/KI-027-REMEASURE-PLAN-v0.2-r1.md` 903줄, SHA-256 `8f74f7070630fde3fa97f2ec3e634d9983d9c3f713f296cf98dd3f9961095246`(비서 재계산 일치). 차단 없음.
+- C1 보관 절차는 box 모의 S1~S7로 일치 확인(총괄에 따름). C2는 재배포 → pre1로 명시. U-30 비차단, 권고 (a)(b) 채택.
+- 보관 경로: `C:\Users\<사용자>\dmp-test\KI-027-archive\<stamp>\`(dmp-test 규칙 안).
+- Windows, PS 5.1 NOT TESTED.
+
+### 4. KI027-HARN-02 CLOSED (조건부 PASS) · 2026-11-26 00:3x KST
+- 범위 `f20f9f6..699d97460b47d5758e2d68dcefbb625a4fcffd59`. 목록 SHA `613a829580b3c02a75d8d81e8291bd5c54a2cfbdfb67742e4a7cdbef8cd41651`(총괄에 따름, UNVERIFIED).
+- 검수(검수에 따름): fixture 182/182, 160/160, 변이 20종 전부 DETECTED(새 규칙).
+- A+ 64/65 box 실증. `record_env.ps1` SHA-256 `bfb8c670f703e9cbd5e6016193909f103a67cdb527b37f06a42745e1e68705c4`(현재 작업 트리 기준 비서 재계산 일치). `assemble_media.ps1`은 서브 PC에 보내지 않음.
+- 증거(`/workspace/evidence/ki027/`, 비서 재계산 일치): `APLUS_64_65_HARN02_699d974.txt` `7cf891bda6d6894dcb048522eba834de71f377f3725d1a565714a7142aae6d48`, `HARN02_mutations20_699d974.txt` `8da05d666deb17c8bdd254847b39d02e69a5cd59bdf7ea16c0b90813aa086078`, `HARN02_fixture_699d974_summary.txt` `ad7c66a6ff8c5555ac4d6766abebc29b72f2cc290c16498b926d1108b9d5220c`, `U27_mutations_f20f9f6.txt` `b3b120f93f3357bc668a058a9d10192b486839970b22e68742543779ed120742`.
+- 조건: Windows / PS 5.1 / NTFS / 서브 PC NOT TESTED. media와 Release 기대값은 당시 UNVERIFIED.
+
+### 5. KI027-HARN-03 CLOSED (PASS) · 2026-11-26 07:55 KST (08:12 총괄 기록 요청 원문 기준, 앞선 HARN-03 FYI는 이 기록으로 대체)
+- 하네스 `cbfa9b8be1f09e53e005ba9ce17890f343c31774`(작업 트리 tracked 67개).
+- Q3 media(비서 재계산 일치): AV1 `KI027_av1_3840x2160_60_8bit_grad.mkv` 252482157 B, SHA-256 `5a1eeb7732c75e6d673dbabfc5547805ef9a8489174cf805ee2ebb31a5f1a2f8` / control `KI027_ctl_1920x1080_60_8bit.mkv` 100860692 B, SHA-256 `5aedcdcc80324929cc97f7ac0a1414a582259eeb6b5c8669b9a7d630140b37c5`. 검수 독립 재빌드 바이트 일치(검수에 따름).
+- 검수 증거(비서 재계산 일치): `HARN03_review_cbfa9b8.txt` `20703f54b40b6de0314c0653a0a96c95dcd1b30753fb537a3b09e5371ba7e8d8`, `HARN03_review_cbfa9b8_AV1_addendum.txt` `99dbb9ce892c91fb7759d9895c66b6917c6112145d51974b3adbc435f16bea71`.
+- Low L1~L4 후속.
+
+### 6. KI-027 재측정 계획 v0.2-r3 검수 PASS(문서 기준) · 총괄 문서 Gate 승인 · 2026-11-26 08:12 KST
+총괄 기록 요청 원문:
+> 1. 2026-11-26 08:12 KST KI-027 재측정 계획 v0.2-r3 검수 PASS(문서 기준), 총괄 문서 Gate 승인. 커밋 d03c7e535805da59e8ad0a07b6c044518374b8cf (브랜치 docs/ki027-remeasure-plan-v0.1, /workspace/wt-ki027-plan), 파일 docs/engineering/KI-027-REMEASURE-PLAN-v0.2-r3.md 1128줄, SHA-256 6d2d7739c558d1fc296a494135c4857a1541dc9f9b75c87689189c1e80c7bfa7. 검수 증거 PLAN_v0.2-r3_review_d03c7e5.txt b8210f8a1316e92abcad514716c9e508c86f7bbe883c3b1a438c78a87e51637e. 중간판: v0.2-r2 00ea485 (8fa71792…55cd4, 검수 CONDITIONAL, 증거 887113df…d60a2).
+> 2. HARN-03 CLOSED(PASS): 하네스 cbfa9b8be1f09e53e005ba9ce17890f343c31774, media AV1 5a1eeb7732c75e6d673dbabfc5547805ef9a8489174cf805ee2ebb31a5f1a2f8 (252482157 B) / control 5aedcdcc80324929cc97f7ac0a1414a582259eeb6b5c8669b9a7d630140b37c5 (100860692 B), 검수 독립 재빌드 바이트 일치. 증거 HARN03_review_cbfa9b8.txt 20703f54…e8d8, AV1 addendum 99dbb9ce…bea71.
+> 3. 총괄 결정: Q3 이탈 ACCEPT(mbr-overshoot-pct=0, lp=1), U-31 안 A(assemble_media 미전송, A+ 64/65 유지, 클립 완성본 직접 복사→크기·해시 사전확인→pre1; 통짜 전송 불가 시 중단·재판정).
+> 4. 상태: 측정 BLOCKED(서브PC 미연결, PS7 알림 사용자 확인 대기, 서브PC 점유 확인·총괄 배포 지시 없음). NOT TESTED: Windows, PS 5.1, 252MB 통짜 전송, 서브PC, d3d11va AV1(U-09). push 없음.
+
+비서 확인: `d03c7e5` 전체 해시 일치, 파일 1128줄·SHA-256 일치, 검수 증거 SHA-256 일치. 중간판 v0.2-r2 전체 값(비서 재계산): 커밋 `00ea485`, `docs/engineering/KI-027-REMEASURE-PLAN-v0.2-r2.md` 1067줄, SHA-256 `8fa71792f6b1810b76f0898256c1a4b2cf26bbba72523d359730c486f2755cd4`, 검수 증거 `PLAN_v0.2-r2_review_00ea485.txt` `887113dfccf6ff81e37bf5053c21ce8e32c03df765834fbc27e911e23a5d60a2`.
+- KI-027 상태: OPEN. 계획서 문서 Gate 통과는 측정 완료나 KI 해결이 아님. 측정 BLOCKED, Windows NOT TESTED.
