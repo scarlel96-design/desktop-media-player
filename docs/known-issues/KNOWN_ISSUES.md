@@ -655,3 +655,40 @@ R(Release)을 배포하는 경우의 65줄 목록 SHA-256은 받지 않았다(UN
 - 측정 BLOCK 1(SoT 기대값 미기록)은 해소되었다(총괄에 따름). 나머지 BLOCK 조건(서브컴 연결, 점유 확인, 배포 지시)은 이 기록으로 해소되지 않는다.
 - 서브컴 쪽 대조, Windows PowerShell 5.1 실행, 252 MB 통짜 전송은 NOT TESTED.
 - §6.2 4단계 중간 확인(P1 종료 뒤)은 총괄 지시에 따라 비서와 수석이 함께 맡는다. 성능이 P0+P1 결과를 올리면 판정 근거를 확인하고, 통과하면 MidCheckRef 문자열 `비서+수석 <KST 시각> <commit>`을 기록한 뒤 성능에 전달한다.
+
+## KI-027 계획 v0.2-r5 문서 Gate PASS · U-31 안 A' 변경 (총괄 판정 2026-11-27 01:30 KST, 비서 기록 2026-11-27 01:3x KST)
+
+### 1. 계획 v0.2-r5 문서 Gate PASS (총괄, 01:30 KST)
+
+| 항목 | 값 | 상태 |
+|---|---|---|
+| commit | `f1d06f6e2a0da133d5784e32b301e8e572c26695` (parent `8ae20d3d62f8f337f263891e1bb412603853ba29` ← `d03c7e535805da59e8ad0a07b6c044518374b8cf`), 브랜치 `docs/ki027-remeasure-plan-v0.1` (로컬) | VERIFIED (비서 `git rev-parse`) |
+| 문서 `docs/engineering/KI-027-REMEASURE-PLAN-v0.2-r5.md` SHA-256 | `a4d23518da730ef4797cbb077453d60bcf926dce83b23377e0d104de87c89d85` (1141줄) | VERIFIED (비서 `git show f1d06f6:… \| sha256sum`) |
+| 같은 commit의 `…v0.2-r5.diff-vs-r3.txt` / `…diff-vs-r4.txt` | `00b4ef592093cca23bc2f1cafb3a3e816f5fa8db78e0a7015bcc0c1332950b89` (173줄) / `d39b40c386d0f5953007cd92581098f34753f6592909e3594288ed823f0e6033` (177줄) | VERIFIED (비서 재계산, 참고) |
+| 검수 증거 `/workspace/evidence/ki027/PLAN_v0.2-r5_review_f1d06f6.txt` | `2e60bb7c645e4f3328f7423321b87666af41ba82033ee53719044516491e668f`, 원문 "VERDICT: PASS (docs). NOT TESTED: Windows copy /b, staging transfer/delete, Move-Item, 100 MiB limit (spec only), sub-PC" | VERIFIED (비서 재계산) |
+| 하네스 | `cbfa9b8be1f09e53e005ba9ce17890f343c31774`, 작업 트리 clean | VERIFIED (비서 `git rev-parse`, `git status` 0줄) |
+
+### 2. v0.2-r4 CONDITIONAL → v0.2-r5로 SUPERSEDED
+
+- v0.2-r4 commit `8ae20d3d62f8f337f263891e1bb412603853ba29`, 문서 `KI-027-REMEASURE-PLAN-v0.2-r4.md` SHA-256 `415b5df32c2344c5f2c68ceef7dad782a5046ff7926961633e30b1887a50314b` (비서 재계산)는 검수 CONDITIONAL이었고(총괄에 따름), v0.2-r5로 대체되었다(SUPERSEDED, 삭제하지 않음).
+- 참고 증거(비서 재계산): `PLAN_v0.2-r4_review_8ae20d3.txt` `ee23469342718fd5570e8d9f51f388075c514b87cfa8b5053f67d7ac469d90b1`.
+- 앞선 v0.2-r3 문서 Gate 승인(2026-11-26 08:12 KST)의 U-31 안 A 부분은 아래 3절로 SUPERSEDED.
+
+### 3. U-31 판정 변경: 안 A → 안 A' (조각 전송·스테이징 조립)
+
+- 변경 내용(총괄 판정): AV1 클립은 통째로 보내지 않고 box에서 만든 50,000,000 B 조각 6개와 조각 SHA 목록을 Root 밖 스테이징 `C:\Users\<사용자>\dmp-test\KI-027-staging\`에 보내 조각 SHA를 대조한 뒤, 스테이징 안에서 `copy /b`로 조립하고 252482157 B와 전체 SHA-256 확인 뒤에만 `<Root>\media\`로 옮긴다. 대조 클립은 안 A대로 통째 복사한다. 하네스와 A+ 64줄 목록은 바뀌지 않는다.
+- 근거: box→서브컴 파일 전송 도구 명세상 파일당 100 MiB(104857600 B) 한도, AV1 클립 252482157 B. 한도는 명세 값이며 **실측 NOT TESTED**.
+
+### 4. AV1 조각 목록 SHA-256 (VERIFIED)
+
+| 항목 | 값 | 비서 재계산 |
+|---|---|---|
+| `KI027_av1_chunks_sha256.txt` (1476 B, LF, CR 0개) | `c488f98984890b5f0065374dc4174c93aeb87a9aa518dce181af9fefdf1e3e37` | 일치 (VERIFIED, box) |
+| 조각 6개 `….mkv.part00`~`part05` (50000000 B × 5 + 2482157 B) | 목록의 조각별 SHA-256 | `sha256sum -c` 6개 모두 OK |
+| 조각 `cat` 연결 결과 | `5a1eeb7732c75e6d673dbabfc5547805ef9a8489174cf805ee2ebb31a5f1a2f8` | 원본 AV1 클립 SHA와 일치 |
+
+위치: box `/workspace/evidence/ki027/media/chunks/`.
+
+### 5. NOT TESTED
+
+Windows `copy /b` 조립, 스테이징 전송·삭제, `Move-Item`, 100 MiB 한도 실측, 서브컴, Windows PowerShell 5.1.
