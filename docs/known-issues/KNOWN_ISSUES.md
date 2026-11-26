@@ -732,3 +732,57 @@ v0.2-r5(`f1d06f6e2a0da133d5784e32b301e8e572c26695`, 문서 SHA-256 `a4d23518da73
 ### 6. NOT TESTED
 
 20 MB 조각 전송, Windows `copy /b` 조립, `Move-Item`, 스테이징 삭제, pre1, Windows PowerShell 5.1.
+
+## KI-027 P0 공식 재집계 · B1-r2 Gate PASS · P1 보류 (총괄 지시·성능 보고 2026-11-27 02:3x KST, 비서 기록 2026-11-27 02:3x KST)
+
+아래 SHA는 별도 표기가 없으면 비서가 box에서 직접 다시 계산해 보고값과 일치함을 확인했다(VERIFIED, box).
+
+### 1. 수석 RCA
+
+- `/workspace/evidence/ki027/KI027-P0-AGG-RCA-ARCH.md` SHA-256 `b2bbb5163fa1bf3dbf4c93ae07eeb1a17b67991ce49e885a587931ed6cf1777b` (VERIFIED).
+- 결론(수석에 따름, 문서 원문 요지): `first_frame ok` 중복 줄은 로깅 산물(엔진 직접 기록 1회 + UI `SynchronizationContext.Post` 경유 `LoggingObserver` 기록 1회)이다. 렌더러 재초기화는 없었다(4개 run 모두 `after_init` 1회, `start_file` 1회, `end_file` 0회, `render_path phase=first_frame` 1회). 단 `mpv_event`·`cscale_decision`·`gpu_device` 중복의 mpv 내부 출처는 UNVERIFIED(문서 원문).
+
+### 2. KI027-B1-r2 harness Gate PASS (총괄, 02:30 KST)
+
+| 항목 | 값 | 상태 |
+|---|---|---|
+| harness commit | `be9974ad0e6421654682983574bdec3786ad15a7` (`/workspace/perf-harness-ki034` HEAD, 작업 트리 clean) | VERIFIED |
+| `ki027_aggregate.py` @ `be9974a` | `55471ff95c069ca7cf52f6d5ced3c95657a3f101f259cffe430385100ea1f5fe` | VERIFIED (`git show`) |
+| 검수 증거 `B1R2_review_be9974a.txt` | `2e62ab75d3b1681dbbcacd6fa19117558e33d3b94e3eef736a156c25a054c2ab`, 원문 "VERDICT: PASS (box/python only; official P0 re-aggregation NOT RUN; sub-PC untouched)", fixture 176/176 PASS | VERIFIED |
+
+- 서브컴 64줄 목록은 변경 없음(총괄에 따름). 비서 확인: `KI027-EXPECTED-SHA-64.txt` SHA-256은 여전히 `7249404b51298f3b1d4ba46a678b36a2507dbf303a4b3a97a01a9010a9de7d26`.
+
+### 3. P0 공식 재집계 결과 (집계기 `be9974a`, 인자 `--display-adapter Intel --power AC`, 출력값 그대로)
+
+| 항목 | 값 |
+|---|---|
+| K0 run1 / run2 / run3 | 모두 VALID (INTERLEAVED), R_vo `0.0351` / `0.0701` / `0.0` |
+| M(K0) | **0.0351** (N=3, min 0.0, max 0.0701), INVALID_ENV 아님 |
+| KP run1 | INCONCLUSIVE `INCONCLUSIVE:G8_SUM_DT=18.197<24` (sum_dt 18.197, excluded RESET=1, RESUME_FIRST=1, TRANSITION=2, cscale bilinear) |
+| K0 run1·run2 플래그 (누락 없이 기록) | `CROSSCHECK_MISMATCH(diag_summary=0.0491 R_vo=0.0351)`, `CROSSCHECK_MISMATCH(diag_summary=0.0493 R_vo=0.0701)` |
+| K1~K8 | 실행 안 함, INCONCLUSIVE (N<2) |
+| H1 / H2 / H3 | NOT_JUDGED (BLOCKED) |
+| MATRIX_VERDICT | **BLOCKED** (`BLOCKED_REASONS=SHA_CHECK_UNRECEIVED(post)`). post SHA 체크를 실행하지 않아 예상된 상태(성능에 따름). KI034_MATRIX_VERDICT=PASS |
+
+### 4. 증거 SHA-256
+
+| 파일 (box) | SHA-256 | 상태 |
+|---|---|---|
+| `/workspace/evidence/ki027/KI027-P0-REAGG-be9974a.md` | `5b4f4e693e3be7754abe4bab6de3855c796eadd1410445c9b25ce9506f3798f2` | VERIFIED |
+| `/workspace/evidence/ki027/reagg-be9974a/agg/KI027-RESULTS-20261127-023009-484.md` | `2c319d2d1b59f3a4318dfbb6e78366279272ff4f212d1ba1ca8a2ab4e4bc13ac` | VERIFIED |
+| `/workspace/evidence/ki027/reagg-be9974a/agg/KI027-RESULTS-20261127-023009-484.json` | `8d5a1130fdd337fcb76bad3ec6e5d445db3b4596a5849d07c3a29656467e29a2` | VERIFIED |
+| 입력 `/workspace/evidence/ki027/run-20261127-0150/results-afterP0.zip` | `3d20ab1812c7e720c6f23bca2569f4557956bcf90b234553356ea657d5c03fa4` | VERIFIED |
+| 최초 P0 실행 증거 `/workspace/evidence/ki027/KI027-EVIDENCE-run-20261127-0150.zip` | `8095ad6bca44b35f5c33626ca69767095dda0d80e6bbad2b70b4c5e0a8530e77` | VERIFIED |
+
+참고: 최초 집계(B1-r2 이전) 결과 `run-20261127-0150/agg-afterP0/KI027-RESULTS-20261127-020553-256.md` `b66f094b08d40f136be34477f8477534aa3b752c2afeed92e858d2813dcf3e67`, `.json` `6017a393a91c32b4faec4dd04816b159bd21cf63f5b8f7bcc06738d225851ad5`는 이 재집계로 SUPERSEDED(삭제하지 않음).
+
+### 5. 서브컴 배치
+
+렌더 GPU는 NVIDIA GeForce RTX 3050 Laptop GPU(4개 run 모두 `gpu_device`, 증거로 확인), 디스플레이 어댑터는 Intel UHD Graphics 770(K-ENV, 재집계 문서 원문). XADAPTER(렌더와 디스플레이 어댑터가 다름)가 기본 상태이고, H2는 NOT_TESTED(총괄에 따름).
+
+### 6. 상태와 후속
+
+- P1은 사용량 보호를 위해 보류(STOPPED). 재개는 총괄 선언 뒤에만.
+- 후속 U-36: README L121–123 갱신. 목록 SHA가 바뀌므로 매트릭스 종료 뒤 진행.
+- 후속 U-37: 검수 Low L1–L3.
+- NOT TESTED: P1–P3, post SHA 체크, H1–H3, Windows(P1 이후), Windows PowerShell 5.1 fixture.
