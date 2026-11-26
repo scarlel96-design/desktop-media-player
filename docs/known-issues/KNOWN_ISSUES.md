@@ -692,3 +692,43 @@ R(Release)을 배포하는 경우의 65줄 목록 SHA-256은 받지 않았다(UN
 ### 5. NOT TESTED
 
 Windows `copy /b` 조립, 스테이징 전송·삭제, `Move-Item`, 100 MiB 한도 실측, 서브컴, Windows PowerShell 5.1.
+
+## KI-027 계획 v0.2-r6 문서 Gate PASS · U-31 안 A' → A'' 변경 (총괄 판정 2026-11-27 01:49 KST, 비서 기록 2026-11-27 01:5x KST)
+
+### 1. 계획 v0.2-r6 문서 Gate PASS (총괄, 01:49 KST)
+
+| 항목 | 값 | 상태 |
+|---|---|---|
+| commit | `99b20900395fbb38f9d28efe48868353f52c5c0d` (parent `f1d06f6e2a0da133d5784e32b301e8e572c26695`), 브랜치 `docs/ki027-remeasure-plan-v0.1` (로컬) | VERIFIED (비서 `git rev-parse`) |
+| 문서 `docs/engineering/KI-027-REMEASURE-PLAN-v0.2-r6.md` SHA-256 | `ccfd95d5b119390796a4b35025e4a0137d528659f883843decf5443ad1419170` (1149줄) | VERIFIED (비서 `git show 99b2090:… \| sha256sum`) |
+| 같은 commit의 `…v0.2-r6.diff-vs-r3.txt` / `…diff-vs-r5.txt` | `8c6b83005314eb6b5a7ffa62c396b1b373e659c9aff9e40099f025a12eceef7b` (181줄) / `2587dfeff755d02a5fd73702c3aa97b4694ef3e7624a3f821fb7106ee11fd17b` (167줄) | VERIFIED (비서 재계산, 참고) |
+| 검수 증거 `/workspace/evidence/ki027/PLAN_v0.2-r6_review_99b2090.txt` | `04eb146d6bb00554325cc4ba13f8b13972b996f7155e99b7c5e63470b5c9cc6a`, 원문 "VERDICT: PASS (docs only; execution NOT TESTED)" | VERIFIED (비서 재계산) |
+| 하네스 | `cbfa9b8be1f09e53e005ba9ce17890f343c31774`, 작업 트리 clean | VERIFIED (비서 `git rev-parse`, `git status` 0줄) |
+
+### 2. v0.2-r5 SUPERSEDED
+
+v0.2-r5(`f1d06f6e2a0da133d5784e32b301e8e572c26695`, 문서 SHA-256 `a4d23518da730ef4797cbb077453d60bcf926dce83b23377e0d104de87c89d85`)는 v0.2-r6으로 대체되었다(SUPERSEDED, 삭제하지 않음). 앞선 기록(commit `abd640667856be5fd9f202f817c04810c9dcff17`)의 U-31 안 A'와 50,000,000 B 조각 6개 전송 방식도 이 기록으로 SUPERSEDED.
+
+### 3. U-31 판정 변경: 안 A' → 안 A''
+
+- 근거(총괄에 따름): 2026-11-27 01:35, 01:37, 01:39 KST에 96 MiB 통째 전송이 3회 실패했다. 오류 원문 'computer temporarily unreachable'. **원인 UNVERIFIED.**
+- 안 A'': AV1 클립과 대조 클립을 모두 20 MB 단위 조각으로 나눠 보내고 조립한다(조각 목록은 아래 4절).
+
+### 4. 20 MB 조각 목록 SHA-256 (VERIFIED)
+
+| 목록 파일 (box) | SHA-256 | 비서 재계산 |
+|---|---|---|
+| `/workspace/evidence/ki027/media/chunks20/av1/KI027_av1_chunks20_sha256.txt` | `55f140a8082d4ff931489597c42df9bc8f2df60150bd28675f0ac570b78bbe23` | 일치. CR 0개. 조각 13개 `sha256sum -c` 모두 OK, 순서대로 연결한 SHA-256 = `5a1eeb7732c75e6d673dbabfc5547805ef9a8489174cf805ee2ebb31a5f1a2f8` (AV1 원본과 일치) |
+| `/workspace/evidence/ki027/media/chunks20/ctl/KI027_ctl_chunks20_sha256.txt` | `cddf5b1697fe445d0fbeb875137e3b2fd6349687cbc036eee40f83026d1063ab` | 일치. CR 0개. 조각 6개 `sha256sum -c` 모두 OK, 순서대로 연결한 SHA-256 = `5aedcdcc80324929cc97f7ac0a1414a582259eeb6b5c8669b9a7d630140b37c5` (대조 클립 원본과 일치) |
+
+### 5. deploy 증거 (성능 보고값)
+
+| 파일 (box 사본) | SHA-256 | 상태 |
+|---|---|---|
+| `/workspace/evidence/ki027/run-20261127-0131/KI027-DEPLOY-20261127-013314-932.txt` | `c6741c9cb3ce71b2b9a3fb67a26cb68a66fe97dff1549f3ae913cc49af4294dc` | 파일 SHA는 VERIFIED (비서 재계산, 성능 보고값 `c6741c9c…94dc`와 일치) |
+
+- 파일 36행 원문: `B : FILES_MATCH=32/32 BAD=0`. 이 대조는 서브컴 쪽에서 실행된 결과이며(성능에 따름), 비서는 box 사본의 내용과 SHA만 확인했다. 서브컴에서 실제 32개 파일을 다시 대조하지는 않았다.
+
+### 6. NOT TESTED
+
+20 MB 조각 전송, Windows `copy /b` 조립, `Move-Item`, 스테이징 삭제, pre1, Windows PowerShell 5.1.
