@@ -627,3 +627,31 @@ ORANGE 18% · ΔR −10pp/~12m · Missed +2m · hard freeze · RED≤5% SAFE STO
 
 비서 확인: `d03c7e5` 전체 해시 일치, 파일 1128줄·SHA-256 일치, 검수 증거 SHA-256 일치. 중간판 v0.2-r2 전체 값(비서 재계산): 커밋 `00ea485`, `docs/engineering/KI-027-REMEASURE-PLAN-v0.2-r2.md` 1067줄, SHA-256 `8fa71792f6b1810b76f0898256c1a4b2cf26bbba72523d359730c486f2755cd4`, 검수 증거 `PLAN_v0.2-r2_review_00ea485.txt` `887113dfccf6ff81e37bf5053c21ce8e32c03df765834fbc27e911e23a5d60a2`.
 - KI-027 상태: OPEN. 계획서 문서 Gate 통과는 측정 완료나 KI 해결이 아님. 측정 BLOCKED, Windows NOT TESTED.
+
+## KI-027 단계 0 SoT 기대값 기록 · 측정 BLOCK 1 해소 (총괄 지시 2026-11-27 01:1x KST, 비서 기록 2026-11-27 01:1x KST)
+
+근거: 계획 v0.2-r3 `d03c7e535805da59e8ad0a07b6c044518374b8cf` §5.3, §6.2 단계 0·1, 부록 C. 서브컴 운영자는 아래 세 값을 파일이 아니라 이 SoT에서 옮겨 적는다. 아래 값은 모두 비서가 box에서 직접 다시 계산해 총괄 지시값과 일치함을 확인했다(VERIFIED, box 기준).
+
+| 항목 | 값 | 상태 | 비서 재계산 근거 |
+|---|---|---|---|
+| 기대 목록 `KI027-EXPECTED-SHA-64.txt` SHA-256 | `7249404b51298f3b1d4ba46a678b36a2507dbf303a4b3a97a01a9010a9de7d26` | VERIFIED (box) | `sha256sum /workspace/ki027-v02r2-work/KI027-EXPECTED-SHA-64.txt` (6396 B, CR 0개) |
+| 기대 줄 수 | **64** (R 없음, 안 A+ 64/65 중 R 없음) | VERIFIED (box) | `wc -l` = 64. 목록 안에 AV1·대조 클립 SHA-256 2개 포함 확인 |
+| `ki027_sha_check.ps1` @ `cbfa9b8be1f09e53e005ba9ce17890f343c31774` SHA-256 | `4cf91a87da79c548df5ef54c4908ffae7fa0cb319501e4adfcd443f4f1471d71` | VERIFIED (box) | `git show cbfa9b8:ki027_sha_check.ps1 | sha256sum`, 작업 트리 파일 `sha256sum` 모두 일치 |
+
+R(Release)을 배포하는 경우의 65줄 목록 SHA-256은 받지 않았다(UNRECEIVED). 이번 기록은 64줄(R 없음)에만 적용한다.
+
+### 이전 UNVERIFIED 목록 SHA 2개 갱신 (append-only, 앞선 UNVERIFIED 표기는 이 기록으로 SUPERSEDED)
+
+계산 방식(총괄에 따름): 목록 파일 자체의 `sha256sum`.
+
+| 목록 파일 | SHA-256 | 상태 |
+|---|---|---|
+| `/workspace/HARN01_r2_changed_sha256.txt` (HARN-01) | `45bdeb925934e756d888eeb4af16e78ed7b818be4f5deb08640ba811eff00550` | VERIFIED (box, 비서 재계산 일치) |
+| `/workspace/HARN02_changed_sha256.txt` (HARN-02) | `613a829580b3c02a75d8d81e8291bd5c54a2cfbdfb67742e4a7cdbef8cd41651` | VERIFIED (box, 비서 재계산 일치) |
+| 참고 `/workspace/HARN03_changed_sha256.txt` (HARN-03) | `f9dcd0669b73b042c9985eb800dc053934125b5a581d1fed8cac5a5ad4fec957` | VERIFIED (box, 비서 재계산) |
+
+### 상태와 다음 단계
+
+- 측정 BLOCK 1(SoT 기대값 미기록)은 해소되었다(총괄에 따름). 나머지 BLOCK 조건(서브컴 연결, 점유 확인, 배포 지시)은 이 기록으로 해소되지 않는다.
+- 서브컴 쪽 대조, Windows PowerShell 5.1 실행, 252 MB 통짜 전송은 NOT TESTED.
+- §6.2 4단계 중간 확인(P1 종료 뒤)은 총괄 지시에 따라 비서와 수석이 함께 맡는다. 성능이 P0+P1 결과를 올리면 판정 근거를 확인하고, 통과하면 MidCheckRef 문자열 `비서+수석 <KST 시각> <commit>`을 기록한 뒤 성능에 전달한다.
