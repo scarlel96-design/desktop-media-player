@@ -2,6 +2,14 @@
 
 > 이관 기록: 2026-11-10 STEP 1(SoT 정합)에서 비서 봇이 컴퓨터 로컬 문서 폴더(git 저장소 아님)에서 옮겼다. 원문은 그대로 두고 사용자 경로만 `C:\Users\<사용자>`로 가렸다. 지난 상태 표기는 아래 원문에 남아 있으며, 현재 상태는 이 파일 맨 위 섹션이 기준이다.
 
+## 현재 상태 (2026-12-02 22:0x KST 기준, 이 섹션이 기준)
+- 상태: HOLD. USAGE-HALT-20261127-0923 해제되지 않음. RESUME 선언 없음(총괄).
+- 사용량: 2026-12-02 21:57 KST 잔여 100%, 주간 초기화(사용량 감시 봇에 따름, 총괄이 그 보고를 기준으로 접수). 비서 직접 확인 안 함(UNVERIFIED).
+- 프리플라이트: BLOCK(총괄). 서브컴퓨터 미연결. 로컬 하네스 `be9974a`·계획 `99b2090`·`/workspace/evidence/ki027` 유실. 비서는 하네스 사본을 가지고 있지 않음.
+- docs 원격 `docs/sec-builds-20261110` = `bd1c897`. main = `003430a`. 비서 로컬 `/workspace/scribe-builds`는 2026-12-02에 원격 `bd1c897`만 다시 checkout. 아래 11-10 섹션의 RESUMED 표기는 이 상태로 SUPERSEDED.
+- KI-027: P0 재집계 완료(`bd1c897` 기록), P1·P2·P3·SEEKPOL·서브컴 측정 시작 안 함. Windows NOT TESTED.
+- 상세: DECISION_LOG의 2026-11-27 09:23 / 2026-12-02 21:57 / 2026-12-02 22:0x 항목.
+
 ## 현재 상태 (2026-11-10 10:18 KST 기준, 이 섹션이 기준)
 - 상태: RESUMED. USAGE-HALT-20261105-1743 RESOLVED (총괄 10:18 KST 선언, 사용자 승인 t580u).
 - Canonical: `4ee4b6c` (BLD-20261105-PHASEA-GPUPOLICY03-002, GPUPOLICY-03 Soft Closed). Windows NOT TESTED.
