@@ -21,7 +21,7 @@ muts=(
 "ki027_aggregate.py|s/reasons.append('M2_ATTEMPT_ROW_REMOVED(%s)' % lg\[:-8\])/pass/"
 "ki027_aggregate.py|s/a.power.upper() != 'AC'/False/"
 "ki027_aggregate.py|s/elif tag == 'OK' and (d < 0 or/elif tag == 'OK' and (False or/"
-"ki027_aggregate.py|s/    if len(keys) > 1:/    if False:/"
+"ki027_aggregate.py|s/    if len(keys) > 1 or len(known_keys(\[r for r in rs if r\[.status.\] == .VALID.\])) > 1:/    if False:/"
 "ki027_aggregate.py|s/if k in ('UNKNOWN', 'CONFLICT'):/if False:/"
 "ki027_aggregate.py|s/return 'CONFLICT', None, 'RUN_VS_RESULTS_MANIFEST_DIFFER'/return rk, ro, 'RUN_MANIFEST'/"
 "ki027_aggregate.py|s/excluded.append((r\['run_dir'\], 'FFMPEG_BASELINE_MISMATCH')); continue/pass/"
@@ -35,11 +35,19 @@ muts=(
 "ki027_sha_check.py|s/if sha(a.expected) != a.expected_sha.lower():/if False:/"
 "ki027_sha_check.py|s/reasons.append('EXTRA(%s)' % rel); extra += 1/pass/"
 "ki027_sha_check.py|s/if b'\\\\r' in raw:/if False:/"
+"ki027_aggregate.py|s/    if len(known_keys(all_runs)) > 1:  # mixed/    if False:  # mixed/"
+"ki027_aggregate.py|s/        if expected_obj is not None and FFB.canon(r.get(.ffmpeg_baseline.) or {}) != FFB.canon(expected_obj):/        if False:/"
+"ki027_aggregate.py|s/    if expected_obj is not None and any(r\[.ffmpeg_baseline_key.\] not in (.UNKNOWN., .CONFLICT.) and FFB.canon/    if False and any(r['ffmpeg_baseline_key'] not in ('UNKNOWN', 'CONFLICT') and FFB.canon/"
+"ki027_aggregate.py|s/blocked.append(.FFMPEG_BASELINE_EXPECTED_FILE_ERROR.)/pass/"
+"ki027_aggregate.py|s/blocked.append(.FFMPEG_BASELINE_CLI_ID_DIFFERS_FROM_EXPECTED.)/pass/"
+"baseline/ki027_manifest_baseline.py|s/    if len(keys) > 1:/    if False:/"
+"baseline/ki027_manifest_baseline.py|s/    if a.mode == .build.:/    if False:/"
+"baseline/ki027_manifest_baseline.py|s/    if missing:/    if False:/"
 )
 det=0; tot=0
 for m in "${muts[@]}"; do
   f="${m%%|*}"; e="${m#*|}"; tot=$((tot+1))
-  rm -rf /tmp/ki027mut && mkdir -p /tmp/ki027mut/tests && cp ki027_aggregate.py ki027_sha_check.py /tmp/ki027mut/ && cp tests/fixture_ki027.py /tmp/ki027mut/tests/
+  rm -rf /tmp/ki027mut && mkdir -p /tmp/ki027mut/tests && cp ki027_aggregate.py ki027_sha_check.py /tmp/ki027mut/ && cp tests/fixture_ki027.py /tmp/ki027mut/tests/ && cp -r baseline /tmp/ki027mut/
   sed -i "$e" "/tmp/ki027mut/$f"
   if cmp -s "$f" "/tmp/ki027mut/$f"; then echo "NOT_APPLIED $f $e"; continue; fi
   if python3 /tmp/ki027mut/tests/fixture_ki027.py >/dev/null 2>&1; then echo "SURVIVED $f $e"; else echo "DETECTED $f $e"; det=$((det+1)); fi

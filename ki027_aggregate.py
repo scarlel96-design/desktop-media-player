@@ -10,6 +10,8 @@ Metric R_vo (official, plan v0.1 / Q4): frame-drop-count increase per second of
 sampled playback inside [t0+10s, t0+40s], t0 = first `first_frame ok` line.
 """
 import argparse, json, os, re, statistics, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'baseline'))
+import ki027_manifest_baseline as FFB
 from datetime import datetime, timedelta
 
 LINE_RE = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) ([+-]\d\d:\d\d) \[(\w+)\] (\S+) ?(.*)$')
@@ -338,9 +340,14 @@ def resolve_run_baseline(run_dir, res_key, res_obj):
     return 'UNKNOWN', None, 'NO_MANIFEST'
 
 
-def group_condition(rs, expected_id):
-    """fail-closed: runs with UNKNOWN baseline or a baseline other than --ffmpeg-baseline are not
-    merged; more than one known baseline in a condition -> INCONCLUSIVE:MIXED_FFMPEG_BASELINE."""
+def known_keys(rs):
+    return {r['ffmpeg_baseline_key'] for r in rs} - {'UNKNOWN', 'CONFLICT'}
+
+
+def group_condition(rs, expected_id, expected_obj=None):
+    """fail-closed: runs with UNKNOWN baseline or a baseline other than the expected one are not
+    merged; more than one known baseline in a condition -> INCONCLUSIVE:MIXED_FFMPEG_BASELINE.
+    expected_obj (repo expected file, r5): whole-object exact comparison; expected_id: id-only (legacy CLI)."""
     merged, excluded, keys = [], [], set()
     for r in rs:
         k = r.get('ffmpeg_baseline_key', 'UNKNOWN')
@@ -348,10 +355,12 @@ def group_condition(rs, expected_id):
             continue
         if k in ('UNKNOWN', 'CONFLICT'):
             excluded.append((r['run_dir'], 'FFMPEG_BASELINE_UNKNOWN')); continue
-        if expected_id is not None and (r.get('ffmpeg_baseline') or {}).get('id') != expected_id:
+        if expected_obj is not None and FFB.canon(r.get('ffmpeg_baseline') or {}) != FFB.canon(expected_obj):
+            excluded.append((r['run_dir'], 'FFMPEG_BASELINE_MISMATCH')); continue
+        if expected_obj is None and expected_id is not None and (r.get('ffmpeg_baseline') or {}).get('id') != expected_id:
             excluded.append((r['run_dir'], 'FFMPEG_BASELINE_MISMATCH')); continue
         merged.append(r); keys.add(k)
-    if len(keys) > 1:
+    if len(keys) > 1 or len(known_keys([r for r in rs if r['status'] == 'VALID'])) > 1:
         out = {'N': len(merged), 'M': None, 'verdict': 'INCONCLUSIVE:MIXED_FFMPEG_BASELINE',
                'baselines': sorted(keys)}
     else:
@@ -366,12 +375,19 @@ def main(argv=None):
     ap.add_argument('--display-adapter', required=True)
     ap.add_argument('--power', required=True)
     ap.add_argument('--seeds')
+    ap.add_argument('--ffmpeg-baseline-expected', default=None, help='expected-baseline file (default: baseline/ffmpeg-baseline-expected.json in this repo)')
     ap.add_argument('--ffmpeg-baseline', default=None, help='expected baseline id, e.g. n7.1.1 / n9.1 / n9.0.3 / release/9.1@<sha>')
     ap.add_argument('--manifest', default=None, help='results-level manifest outside the results folder (used only if results/KI027-MANIFEST.json is absent)')
     ap.add_argument('--out', required=True)
     a = ap.parse_args(argv)
     env_invalid = a.power.upper() != 'AC'
     blocked = []
+    exp_path = a.ffmpeg_baseline_expected or FFB.DEFAULT_EXPECTED
+    try:
+        expected_obj = FFB.load_expected(exp_path)
+    except (OSError, ValueError, KeyError):
+        expected_obj = None
+        blocked.append('FFMPEG_BASELINE_EXPECTED_FILE_ERROR')
     in_res = os.path.join(a.results, MANIFEST_NAME)
     if a.manifest and os.path.isfile(in_res):
         blocked.append('MANIFEST_SOURCE_AMBIGUOUS')
@@ -392,14 +408,18 @@ def main(argv=None):
             runs.setdefault('%s-%s_%s' % (m.group(1), m.group(2), m.group(3)), []).append(r)
     conds = {}
     for k, rs in runs.items():
-        conds[k] = {'INVALID_ENV': True, 'verdict': 'INVALID_ENV'} if env_invalid else group_condition(rs, a.ffmpeg_baseline)
+        conds[k] = {'INVALID_ENV': True, 'verdict': 'INVALID_ENV'} if env_invalid else group_condition(rs, a.ffmpeg_baseline, expected_obj)
     all_runs = [r for rs in runs.values() for r in rs]
     n_unknown = sum(1 for r in all_runs if r['ffmpeg_baseline_key'] in ('UNKNOWN', 'CONFLICT'))
     if n_unknown:
         blocked.append('FFMPEG_BASELINE_UNKNOWN(%d)' % n_unknown)
-    if len({r['ffmpeg_baseline_key'] for r in all_runs} - {'UNKNOWN', 'CONFLICT'}) > 1:
+    if len(known_keys(all_runs)) > 1:  # mixed judged on all known run baselines, before expected-match exclusion (r5)
         blocked.append('FFMPEG_BASELINE_MIXED')
-    if a.ffmpeg_baseline is not None and any((r.get('ffmpeg_baseline') or {}).get('id') not in (None, a.ffmpeg_baseline) for r in all_runs):
+    if expected_obj is not None and any(r['ffmpeg_baseline_key'] not in ('UNKNOWN', 'CONFLICT') and FFB.canon(r.get('ffmpeg_baseline') or {}) != FFB.canon(expected_obj) for r in all_runs):
+        blocked.append('FFMPEG_BASELINE_MISMATCH')
+    if expected_obj is not None and a.ffmpeg_baseline is not None and a.ffmpeg_baseline != expected_obj.get('id'):
+        blocked.append('FFMPEG_BASELINE_CLI_ID_DIFFERS_FROM_EXPECTED')
+    if a.ffmpeg_baseline is not None and expected_obj is None and any((r.get('ffmpeg_baseline') or {}).get('id') not in (None, a.ffmpeg_baseline) for r in all_runs):
         blocked.append('FFMPEG_BASELINE_MISMATCH')
     pre, post = sha_checks(a.results)
     blocked += pre + post
@@ -413,6 +433,7 @@ def main(argv=None):
     else:
         verdict = 'BLOCKED' if blocked else 'COMPLETE'
     out = {'tool': 'ki027_aggregate.py rebuild r1', 'ffmpeg_baseline_expected': a.ffmpeg_baseline,
+           'ffmpeg_baseline_expected_file': exp_path, 'ffmpeg_baseline_expected_obj': expected_obj,
            'results_manifest_source': res_src, 'results_manifest_path': a.manifest if res_src not in ('ABSENT', 'AMBIGUOUS') and not os.path.isfile(in_res) else (in_res if os.path.isfile(in_res) else None),
            'display_adapter': a.display_adapter, 'render_gpus': gpus, 'XADAPTER': xadapter,
            'H1': 'NOT_JUDGED', 'H2': 'NOT_TESTED(XADAPTER, B4)' if xadapter else 'NOT_JUDGED', 'H3': 'NOT_JUDGED',

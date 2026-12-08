@@ -1,0 +1,42 @@
+DETECTED ki027_aggregate.py s/B1_MAX_PAIR_MS = 50.0/B1_MAX_PAIR_MS = 100.0/
+DETECTED ki027_aggregate.py s/G8_MIN_SUM_DT = 24.0/G8_MIN_SUM_DT = 20.0/
+DETECTED ki027_aggregate.py s/if b == a + 1:/if True:/
+DETECTED ki027_aggregate.py s/tag = 'DT_NONPOS'  /tag = 'OK'  /
+DETECTED ki027_aggregate.py s/if v != 'PASS':/if False:/
+DETECTED ki027_aggregate.py s/i\['in'\] and i\['tag'\] == 'OK'\]/i['tag'] == 'OK']/
+DETECTED ki027_aggregate.py s/elif n == 2:/elif n == 99:/
+DETECTED ki027_aggregate.py s/if r\['exit_code'\] != '0' or r\['exit_class'\] != 'OK':/if False:/
+DETECTED ki027_aggregate.py s/XC_TOL_DROPS = 2.0/XC_TOL_DROPS = 5.0/
+DETECTED ki027_aggregate.py s/if len(ff) > 2:/if len(ff) > 3:/
+DETECTED ki027_aggregate.py s/if len(rp_ff) != 1:/if len(rp_ff) > 2:/
+DETECTED ki027_aggregate.py s/if l\['ev'\] not in B1R2_ALLOWED_BETWEEN:/if False:/
+DETECTED ki027_aggregate.py s/return 'INVALID:B3_REJECTED(%s)' % key/pass/
+DETECTED ki027_aggregate.py s/and f.get('readback') == f.get('value')//
+DETECTED ki027_aggregate.py s/if pre:$/if False:/
+DETECTED ki027_aggregate.py s/for p in ('pre1', 'pre2') if p not in seen/for p in () if p not in seen/
+DETECTED ki027_aggregate.py s/reasons.append('M2_ATTEMPT_ROW_REMOVED(%s)' % lg\[:-8\])/pass/
+DETECTED ki027_aggregate.py s/a.power.upper() != 'AC'/False/
+DETECTED ki027_aggregate.py s/elif tag == 'OK' and (d < 0 or/elif tag == 'OK' and (False or/
+DETECTED ki027_aggregate.py s/    if len(keys) > 1 or len(known_keys(\[r for r in rs if r\[.status.\] == .VALID.\])) > 1:/    if False:/
+DETECTED ki027_aggregate.py s/if k in ('UNKNOWN', 'CONFLICT'):/if False:/
+DETECTED ki027_aggregate.py s/return 'CONFLICT', None, 'RUN_VS_RESULTS_MANIFEST_DIFFER'/return rk, ro, 'RUN_MANIFEST'/
+DETECTED ki027_aggregate.py s/excluded.append((r\['run_dir'\], 'FFMPEG_BASELINE_MISMATCH')); continue/pass/
+DETECTED ki027_aggregate.py s/or not HEX64.match(str(b.get('libmpv_sha256') or '').lower()) //
+DETECTED ki027_aggregate.py s/ or str(b.get('id')).strip().upper() == 'UNKNOWN'//
+DETECTED ki027_aggregate.py s/blocked.append('MANIFEST_SOURCE_AMBIGUOUS')/pass/
+DETECTED ki027_aggregate.py s/    if n_unknown:/    if False:/
+DETECTED ki027_aggregate.py s/if abs(ccd\['dN'\]) > 1e-9:/if False:/
+DETECTED ki027_aggregate.py s/if ccd\['rate_diff_vs_r_vo'\] not in (None, 0, 0.0):/if False:/
+DETECTED ki027_sha_check.py s/if len(ent) != a.expected_lines:/if False:/
+DETECTED ki027_sha_check.py s/if sha(a.expected) != a.expected_sha.lower():/if False:/
+DETECTED ki027_sha_check.py s/reasons.append('EXTRA(%s)' % rel); extra += 1/pass/
+DETECTED ki027_sha_check.py s/if b'\\r' in raw:/if False:/
+DETECTED ki027_aggregate.py s/    if len(known_keys(all_runs)) > 1:  # mixed/    if False:  # mixed/
+DETECTED ki027_aggregate.py s/        if expected_obj is not None and FFB.canon(r.get(.ffmpeg_baseline.) or {}) != FFB.canon(expected_obj):/        if False:/
+DETECTED ki027_aggregate.py s/    if expected_obj is not None and any(r\[.ffmpeg_baseline_key.\] not in (.UNKNOWN., .CONFLICT.) and FFB.canon/    if False and any(r['ffmpeg_baseline_key'] not in ('UNKNOWN', 'CONFLICT') and FFB.canon/
+DETECTED ki027_aggregate.py s/blocked.append(.FFMPEG_BASELINE_EXPECTED_FILE_ERROR.)/pass/
+DETECTED ki027_aggregate.py s/blocked.append(.FFMPEG_BASELINE_CLI_ID_DIFFERS_FROM_EXPECTED.)/pass/
+DETECTED baseline/ki027_manifest_baseline.py s/    if len(keys) > 1:/    if False:/
+DETECTED baseline/ki027_manifest_baseline.py s/    if a.mode == .build.:/    if False:/
+DETECTED baseline/ki027_manifest_baseline.py s/    if missing:/    if False:/
+MUTATIONS_TOTAL=41 DETECTED=41

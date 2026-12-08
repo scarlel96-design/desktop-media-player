@@ -1,0 +1,31 @@
+{
+  "schema": "ki027-ffmpeg-baseline-expected/1",
+  "note": "KI-027 기대 ffmpeg_baseline (총괄 11:42 KST 확정, 서브PC DIAG 0dd719d 빌드). 출처: /workspace/evidence/ki027/ffmpeg-baseline-facts-20261208/FFB-FACTS-public.md (SHA-256 826b882f...d81f, 같은 폴더 SHA256SUMS 83ea55d1...a11f로 sha256sum -c OK). ffmpeg_baseline 객체는 ki027-manifest/1의 ffmpeg_baseline과 같은 키 집합이며 전체 일치로 비교한다.",
+  "ffmpeg_baseline": {
+    "id": "n7.1.1",
+    "ffmpeg_version": "n7.1.1",
+    "release_basis": "release-tag",
+    "ffmpeg_git_commit": "NOT FOUND",
+    "build": "BLD-20261111-PHASEA-SECHEVC01-004 DIAG 0dd719d",
+    "avcodec": "61.19.101",
+    "avformat": "61.7.100",
+    "avutil": "59.39.100",
+    "avfilter": "10.4.100",
+    "swresample": "5.3.100",
+    "swscale": "8.3.100",
+    "libmpv": "v0.40.0",
+    "source_zip": "KI-027\\B\\dmp-BLD-20261111-PHASEA-SECHEVC01-004-DIAG-0dd719d.zip",
+    "source_zip_sha256": "f3c7cc6bdfaed283fe3a85af52863c885c32dcf35d7ecbab20f3a0240248ff14",
+    "dll_sha256": {
+      "avcodec-61.dll": "3d8ea3716b7edf9c8bd9ac6abe4fd34c966407dcebf57647e65068f88e954cf0",
+      "avfilter-10.dll": "7308f9b0e60b2535d54023a14c18982dc55b2932e5067d382bb1f3bc73ea9515",
+      "avformat-61.dll": "e8846adcef16573d95fcba33906a2a0520548090cf2eaa36f72923d9c4049b22",
+      "avutil-59.dll": "c46986adf99d637880c1eda38babee8b7319c26091081b45b06494f3fca7efe1",
+      "swresample-5.dll": "be4366ca1ebaabc214680e2c5a2e894678eb01abd48e85dd0c120bc52e550005",
+      "swscale-8.dll": "b6411ecca7e5a9ad5519a15d209e20c0db3b650f39e7fc9bdc853fb37dce3698",
+      "libmpv-2.dll": "ef8cbb703f38a4198c5c313c34a0c5a34c834e62886826f30d15b8dfb10748f6"
+    },
+    "libmpv_sha256": "ef8cbb703f38a4198c5c313c34a0c5a34c834e62886826f30d15b8dfb10748f6",
+    "facts_sha256": "826b882f262b1aa48634f3bee8b2059e0e8b77949f6e1088dba4486219dfd81f"
+  }
+}
