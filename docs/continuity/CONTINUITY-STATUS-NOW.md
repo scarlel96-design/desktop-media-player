@@ -55,3 +55,8 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
 - 저속 모드 유지. 잔여 20% 커밋 후 정지, 10% SAFE STOP.
 - 4ae117a push: 검수 리뷰 대기, 사용자 승인 원문 비서 확인 대기(UNVERIFIED). 원격은 bd1c897.
 - KI-027 P1: 하네스·계획 유실로 차단 가능성 있음(총괄 판단 대기).
+
+## 2026-12-08 12:2x KST · 사용량 20% 통과 (비서, append-only)
+- 잔여 15.8%(12:23, 사용량 감시 봇에 따름). 커밋 후 정지 기준 도달. 10%에서 SAFE STOP. 정지·재개 판단은 총괄.
+- 진행 중(총괄에 따름): KI-027 P0(성능, eb530b7 기준), VD-01b r2 Draft PR 대기, C1 보관. 상세는 DECISION_LOG 같은 시각 항목.
+- docs 원격 70bdd1c, 이 커밋은 로컬 전용(검수 대기). Windows NOT TESTED.

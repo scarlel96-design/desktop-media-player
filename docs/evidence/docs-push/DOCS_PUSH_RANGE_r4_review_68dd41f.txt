@@ -1,0 +1,10 @@
+검수 docs push 범위 대조 r4 — 2026-12-08 10:4x KST
+repo /workspace/scribe-builds, HEAD 68dd41f0cff65bdc948b0f8c1758653b11fb0897, worktree clean
+remote ls-remote 4ae117a917bbc91ac787e295a8314e7d597f74fc
+1 FF: is-ancestor OK, 2 commits (d9ef0ae, 68dd41f), author/committer noreply 1종 -> PASS
+2 범위: M docs/continuity/CONTINUITY-STATUS-NOW.md, M docs/decisions/DECISION_LOG-20261105-20261110.md, +33/-0 -> PASS
+3 append-only: 커밋별 patch 삭제줄 0 -> PASS
+4 diff SHA-256 (4ae117a..68dd41f): 159b29efcb8b320d21e94ed4351e856d3e960c929aa464e291e5e38eacec3bf2 = 비서 값 -> PASS
+5 비밀값 0, 개인 폴더명 0 (patch + 68dd41f 트리), 실명 경로 0, backup/refs/original 0 -> PASS
+종합: PASS. 조건: 68dd41f0cff65bdc948b0f8c1758653b11fb0897:refs/heads/docs/sec-builds-20261110 일반 push 1회, force/--all/--tags 금지, push 후 ls-remote=68dd41f 확인.
+참고: 사용자 승인 (A)(B)는 기록상 비서/총괄 확인이며 검수는 원문 미확인(UNVERIFIED). 검수 판정은 내용 검토만이며 push 승인이 아님.
