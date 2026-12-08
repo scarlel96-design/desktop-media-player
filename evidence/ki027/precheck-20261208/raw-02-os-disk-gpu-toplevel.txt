@@ -1,0 +1,55 @@
+# 공개본: 계정명 1건을 <사용자>로 치환(검수 지적), PNP 인스턴스 ID 2건 VEN/DEV까지만 남김 — 원본 SHA 7c883128d96965d624eaa577883885c165ea485b3af4b14ca625af6af0ef1395
+# Sub-PC read-only checks 2 and top-level listing, 2026-12-08 (KST). Transcribed verbatim from Shell tool outputs (machine f24e229e).
+# --- from the 10:45:38 check (part 2) ---
+=== T=2026-12-08 10:45:38 KST (sub-PC local) ===
+
+=== 2) OS / PS / DISK / GPU ===
+OS=Microsoft Windows 11 Pro Version=10.0.26300 Build=26300
+powershell.exe FileVersion=10.0.26100.9818
+Cannot convert value "Desktop" to type "System.Int32". Error: "Input string was not in a correct format."
+At line:1 char:1
++ $PSVersionTable.PSVersion.ToString() +   + $PSVersionTable.PSEdition
+( ... nested powershell.exe PSVersion query failed: quoting error in the command string; superseded by host PSVersion below ... )
+pwsh path=C:\Users\<사용자>\AppData\Local\Microsoft\WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe PSVersion=7.7.0
+C: free_GB=62.2 used_GB=1844.24
+GPU Name=StarDesk Virtual Display Adapter PNP=ROOT\DISPLAY\0000 Driver=18.43.12.322 Status=OK
+GPU Name=NVIDIA GeForce RTX 3050 Laptop GPU PNP=PCI\VEN_10DE&DEV_25A2&…(생략) Driver=32.0.16.1714 Status=OK
+GPU Name=Intel(R) UHD Graphics 770 PNP=PCI\VEN_8086&DEV_A780&…(생략) Driver=32.0.101.7092 Status=OK
+# (hashing sections of the 10:45:38 and 10:47:07 attempts failed: Get-FileHash cmdlet not found in the first; in the second the
+#  function was named H, which is the PowerShell alias for Get-History. Those attempts wrote nothing. Full re-run in raw-03.)
+ffprobe=NOT_FOUND
+ffmpeg=NOT_FOUND
+typeperf=C:\windows\system32\typeperf.exe
+robocopy=C:\windows\system32\Robocopy.exe
+cmd=C:\windows\system32\cmd.exe
+
+# --- top-level listing command ---
+=== dmp-test top-level (name, type, count of descendant files) ===
+<DIR>	BLD-20261104-PHASEA-DIAGGPUPROBE-001-DIAG	files=32	2026-11-05 01:04:33
+<DIR>	dmp-BLD-20261031-PHASEA-DIAGGPUFB-001-47aacb8	files=32	2026-10-31 08:10:19
+<DIR>	harness	files=1	2026-11-11 08:59:27
+<DIR>	KI-027	files=176	2026-11-27 01:33:14
+<DIR>	KI027-evidence	files=2	2026-11-27 02:06:27
+<DIR>	media	files=2	2026-11-11 08:59:27
+<FILE>	KI027-staging-before.txt	files=1	2026-11-27 01:56:26
+<FILE>	KI027-staging-postdelete.txt	files=1	2026-11-27 01:57:09
+<FILE>	KI027-staging-predelete.txt	files=1	2026-11-27 01:57:09
+=== KI-027 top-level ===
+<DIR>	B	1
+<DIR>	harness	1
+<DIR>	media	1
+<DIR>	results	1
+<FILE>	KI027-EXPECTED-SHA.txt	6396
+<FILE>	ki027_sha_check.ps1	7556
+=== media ===
+KI027_av1_3840x2160_60_8bit_grad.mkv	252482157	2026-11-27 01:56:49
+KI027_ctl_1920x1080_60_8bit.mkv	100860692	2026-11-27 01:56:39
+=== harness Get-FileHash source ===
+5.1.26100.10068
+Microsoft.PowerShell.Utility 7.0.0.0 C:\program files\windowsapps\microsoft.powershell_7.7.0.0_x64__8wekyb3d8bbwe\Modules\Microsoft.PowerShell.Utility
+Microsoft.PowerShell.Utility 3.1.0.0 C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules\Microsoft.PowerShell.Utility
+=== harness tool refs ===
+capture_gpu.ps1:3
+ki027_run.ps1:182
+lib.ps1:89
+record_env.ps1:58

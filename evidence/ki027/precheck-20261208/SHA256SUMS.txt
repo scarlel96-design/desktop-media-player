@@ -1,0 +1,4 @@
+7c1ff26c6555e787021854a4714d184b4f378fc8742665ee4842e7a685c024a5  raw-01-codex-check.txt
+d2be5d67aa2190fa0d4847f82abbfd3ee795613f7a91802ef6021bd1ece25725  raw-02-os-disk-gpu-toplevel.txt
+df181159a4b306eea8c0f3a1acfcc1e967e2fb6d28dced01ab5cacebac485d0c  raw-03-precheck-hashes-inventory.txt
+5f5e5dbd77908d38dcde7b0895760e518bede9dc6ab931360862a2374a9fe4bc  PRECHECK-SUMMARY-20261208.md

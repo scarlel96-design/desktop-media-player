@@ -1,0 +1,15 @@
+# Sub-PC read-only Codex check, 2026-12-08 (KST). Transcribed verbatim from the Shell tool output (machine f24e229e).
+SAMPLE1=2026-12-08 10:44:30 SAMPLE2=2026-12-08 10:44:40
+10916	codex	start=2026-12-08 05:28:29	CPU=20.39	dCPU10s=0.17	hasWindow=False
+24868	codex	start=2026-12-05 16:09:19	CPU=3376.16	dCPU10s=0.22	hasWindow=False
+39464	codex	start=2026-12-05 16:09:12	CPU=3346.64	dCPU10s=0.02	hasWindow=False
+36808	codex-code-mode-host	start=2026-12-05 16:12:03	CPU=35.27	dCPU10s=0	hasWindow=False
+42620	codex-computer-use-swift	start=2026-12-05 16:09:20	CPU=134.8	dCPU10s=0	hasWindow=False
+49164	CodexQueueStudioPro (2)	start=2026-12-05 16:08:35	CPU=6.62	dCPU10s=0	hasWindow=False
+9460	codex-windows-sandbox-service	start=n/a	CPU=0	dCPU10s=0	hasWindow=False
+codex_count=7
+player=0
+typeperf=0
+powershell5=1
+pwsh=1
+shell_session=1 explorer_sessions=1

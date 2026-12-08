@@ -1,0 +1,9 @@
+# 공개본: 계정명 1건을 <사용자>로 치환(검수 지적), PNP 인스턴스 ID 0건 VEN/DEV까지만 남김 — 원본 SHA 750ae133792ee658354131dfd986c0d1f74ec891ee8ee9466f6c239d08baabf2
+# KI-027 RUN-STATUS (recreated 2026-12-08 on the box)
+NOTE: the previous RUN-STATUS.txt was lost with /workspace/evidence/ki027 in the box reset recorded in SoT scribe-builds 4ae117a (2026-12-02). This file is new; earlier history is not reconstructed here.
+2026-11-27 (history, from SoT bd1c897): P0 done, official re-aggregation with be9974a M(K0)=0.0351, MATRIX_VERDICT BLOCKED (SHA_CHECK_UNRECEIVED(post)); P1 held.
+2026-12-02 22:0x KST (SoT 4ae117a): USAGE-HALT-20261127-0923 kept, RESUME not declared, preflight BLOCK; local harness be9974a / plan 99b2090 / evidence lost on box.
+2026-12-08 10:42 KST: 총괄 resume declared (per parent order), read-only precheck only.
+2026-12-08 10:44-10:48 KST: PRECHECK done (sub-PC read-only). Codex low background CPU (max dCPU 0.22 s/10 s). Clips 2/2 MATCH. List 64/64 MATCH, EXTRA 0. pre1/pre2 PASS (11-27). hp[0] UNVERIFIED. Box harness/evidence still lost.
+STATUS: MEASUREMENT STILL HELD (no P1/P2/P3). Evidence: /workspace/evidence/ki027/precheck-20261208/
+2026-12-08 10:53 KST 총괄 decisions: (A) inputs for 수석 copied to /workspace/ki027-inputs-20261208/ (33 files, 33 MATCH vs sub-PC raw-03). (B) 3 Shell-tool capture files in sub-PC agent-tools deleted by name; 4 older (11-05) files left. (C) evidence branch evidence/ki027-20261208 commit 2a2d49a4c5d18918023a717852c5def86b479c8d in /workspace/ki027-evidence-repo, not pushed; privacy scan hit: C:\Users\<사용자>\ in 2 files. MEASUREMENT STILL HELD.
