@@ -94,6 +94,12 @@ r1 변경(2026-12-08 11:0x KST 총괄 판정 반영): 서브PC 사본 채택(§1
 - `tests/sensitive_scan.sh <dir>` / `--git-objects <repo>`: 예외 계정 없이 `Users` 폴더 아래 계정 폴더 경로(백슬래시·슬래시 모두)를 모두 잡고, 출력에서 계정 구간을 `<사용자>`로 가린다. 토큰·개인키·이메일(github noreply 제외)도 검사. 개인 폴더명 같은 비공개 패턴은 저장소 밖 파일(`$KI027_SCAN_PRIVATE_PATTERNS`)에서 읽고 `PRIVATE#n` 번호로만 출력한다.
 - r0 스캔 파일(`SENSITIVE-SCAN-r0*.txt`)의 계정명은 총괄 승인 이력 재작성(1회 예외)으로 처음 들어간 커밋부터 `<사용자>`로 바꿨다. 새 결과는 `SENSITIVE-SCAN-r1.txt`.
 
+## 8a. 기록 사항 (총괄 판정 2026-12-08 11:1x KST)
+- U-21(record_env 등의 Root 하드코딩 매개변수화): 별도 Atomic으로 승인됐으나 **KI-027 측정 뒤로 둔다**.
+- `record_env`의 `ffmpeg_baseline` 후속 작업(manifest 생성·기록, 별도 커밋·검수): **새 P0의 선행 조건**이다. 이것이 없으면 새 P0의 실행은 UNKNOWN으로 병합되지 않는다(§5b).
+- 원격 재현(E3): 주장하지 않는다. 이 하네스 repo는 로컬 전용이며 원격에 harness 브랜치가 없다.
+- 커밋 작성자: 총괄 1회 추가 예외(11:16)로 8개 커밋의 author/committer를 총괄이 지정한 GitHub noreply 주소(형식 `288264851+<계정>@users.noreply.github.com`)로 재작성(env-filter만, 트리 동일). 스캔은 이 주소 하나만 허용 커밋 이메일로 본다(`tests/sensitive_scan.sh`).
+
 ## 7. 미복구·UNVERIFIED
 - B1-r2·L2·RESUME_FIRST·TRANSITION·attempts.csv 형식·SHA 결과 파일 형식 원문: UNRECOVERED(RECONSTRUCTED-PROVISIONAL로 대체).
 - H1/H2/H3 판정 규칙 원문: UNRECOVERED(자동 판정 안 함).

@@ -9,12 +9,14 @@ set -u
 mask() { sed -E 's#(Users[\\/]+)[^\\/"[:space:]<]+#\1<사용자>#Ig'; }
 U='[Uu][Ss][Ee][Rr][Ss]'   # spelled as a class so this file does not match itself
 PATS=(-e "${U}"'[\\/]+[^\\/"[:space:]<]+' -e 'ghp_[A-Za-z0-9]{20,}' -e 'github[_]pat_' -e 'gho_[A-Za-z0-9]{20,}' -e 'AKIA[0-9A-Z]{16}' -e 'BEGIN [A-Z ]*PRIVATE KEY' -e 'xox[bpas]-[A-Za-z0-9-]+')
-EMAIL='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+'
+EMAIL='[A-Za-z0-9._%+-]+(@|(^|[^A-Za-z0-9._%+-])[(]at[)])[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+'   # '@' or '(at)' form
+ALLOWED_EMAIL="288264851+scar""lel96-design@user""s.noreply.github.com"
 hits=0
 scan_stream() {  # $1 label; stdin content
   local label="$1" tmp; tmp=$(mktemp); cat > "$tmp"
   local h; h=$(rg -n -i "${PATS[@]}" "$tmp" | mask | sed "s#^#$label:#"); [ -n "$h" ] && { echo "$h"; hits=$((hits+$(echo "$h" | wc -l))); }
-  h=$(rg -n -o "$EMAIL" "$tmp" | grep -v -E '@u[s]ers[.]noreply[.]github[.]com$' | sed "s#^#$label:EMAIL:#"); [ -n "$h" ] && { echo "$h" | sed -E 's/:[^:@]+@/:<masked>@/'; hits=$((hits+$(echo "$h" | wc -l))); }
+  # allowed commit email: exactly ALLOWED_EMAIL (Low r2). Any other email/noreply = FAIL.
+  h=$(rg -o "$EMAIL" "$tmp" | grep -v -x -F "$ALLOWED_EMAIL" | sed "s#^#$label:EMAIL:#"); [ -n "$h" ] && { echo "$h" | sed -E 's/:[^:@]+@/:<masked>@/'; hits=$((hits+$(echo "$h" | wc -l))); }
   if [ -n "${KI027_SCAN_PRIVATE_PATTERNS:-}" ] && [ -f "$KI027_SCAN_PRIVATE_PATTERNS" ]; then
     local i=0; while IFS= read -r p; do i=$((i+1)); [ -z "$p" ] && continue
       local c; c=$(grep -c -i -F -- "$p" "$tmp"); [ "$c" != 0 ] && { echo "$label:PRIVATE#$i count=$c"; hits=$((hits+c)); }
