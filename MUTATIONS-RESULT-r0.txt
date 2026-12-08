@@ -1,0 +1,22 @@
+DETECTED ki027_aggregate.py s/B1_MAX_PAIR_MS = 50.0/B1_MAX_PAIR_MS = 100.0/
+DETECTED ki027_aggregate.py s/G8_MIN_SUM_DT = 24.0/G8_MIN_SUM_DT = 20.0/
+DETECTED ki027_aggregate.py s/if b == a + 1:/if True:/
+DETECTED ki027_aggregate.py s/tag = 'DT_NONPOS'  /tag = 'OK'  /
+DETECTED ki027_aggregate.py s/ma != ex or extra != 0/ma != ex/
+DETECTED ki027_aggregate.py s/i\['in'\] and i\['tag'\] == 'OK'\]/i['tag'] == 'OK']/
+DETECTED ki027_aggregate.py s/elif n == 2:/elif n == 99:/
+DETECTED ki027_aggregate.py s/if r\[ix\['exit'\]\] != '0':/if False:/
+DETECTED ki027_aggregate.py s/if len(ff) > 2:/if len(ff) > 3:/
+DETECTED ki027_aggregate.py s/if len(rp_ff) != 1:/if len(rp_ff) > 2:/
+DETECTED ki027_aggregate.py s/if l\['ev'\] not in B1R2_ALLOWED_BETWEEN:/if False:/
+DETECTED ki027_aggregate.py s/return 'INVALID:B3_REJECTED(%s)' % key/pass/
+DETECTED ki027_aggregate.py s/and f.get('readback') == f.get('value')//
+DETECTED ki027_aggregate.py s/if pre:$/if False:/
+DETECTED ki027_aggregate.py s/reasons.append('M2_ATTEMPT_ROW_REMOVED(%s)' % lg\[:-8\])/pass/
+DETECTED ki027_aggregate.py s/a.power.upper() != 'AC'/False/
+DETECTED ki027_aggregate.py s/elif tag == 'OK' and (d < 0 or/elif tag == 'OK' and (False or/
+DETECTED ki027_sha_check.py s/if len(ent) != a.expected_lines:/if False:/
+DETECTED ki027_sha_check.py s/if sha(a.expected) != a.expected_sha.lower():/if False:/
+DETECTED ki027_sha_check.py s/reasons.append('EXTRA(%s)' % rel); extra += 1/pass/
+DETECTED ki027_sha_check.py s/if b'\\r' in raw:/if False:/
+MUTATIONS_TOTAL=21 DETECTED=21
