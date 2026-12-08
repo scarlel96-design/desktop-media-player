@@ -60,3 +60,8 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
 - 잔여 15.8%(12:23, 사용량 감시 봇에 따름). 커밋 후 정지 기준 도달. 10%에서 SAFE STOP. 정지·재개 판단은 총괄.
 - 진행 중(총괄에 따름): KI-027 P0(성능, eb530b7 기준), VD-01b r2 Draft PR 대기, C1 보관. 상세는 DECISION_LOG 같은 시각 항목.
 - docs 원격 70bdd1c, 이 커밋은 로컬 전용(검수 대기). Windows NOT TESTED.
+
+## 2026-12-08 12:4x KST · USAGE-HALT-20261208-1246 SAFE STOP (비서, append-only)
+- 잔여 8.7%(12:46). 12:2x "20% 통과 계속" 상태는 SUPERSEDED.
+- KI-027 P0 = CLOSED (CONDITIONAL, PROVISIONAL)(총괄에 따름). 재개 순서: P1 → P2/P3 → 서브PC dmp-test 정리.
+- Watchdog·Issue 감시 일시정지, Recovery Watch 켬. 재개는 총괄만 선언. 상세는 DECISION_LOG 같은 시각 항목. Windows NOT TESTED.
