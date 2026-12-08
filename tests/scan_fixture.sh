@@ -4,7 +4,7 @@
 set -u
 LK='leak''name'; EX='exam''ple.org'
 HERE="$(cd "$(dirname "$0")" && pwd)"; SCAN="$HERE/sensitive_scan.sh"
-EXP_TOTAL_SCAN=14
+EXP_TOTAL_SCAN=33
 R=0; F=0
 ok() { R=$((R+1)); echo "PASS $1"; }
 bad() { R=$((R+1)); F=$((F+1)); echo "FAIL $1"; }
@@ -48,6 +48,53 @@ if [ -n "$ACC" ]; then
 else
   for k in 1 2 3 4 5 6 7 8 9; do bad "F2_skipped_no_private_patterns_$k"; done
 fi
+
+# --- r6 M1: private-pattern file fail-closed; L1: identities masking ---
+# Synthetic private patterns are assembled at run time; nothing forbidden is written literally here.
+M="$W/m1"; mkdir -p "$M"
+SYN1='zz'"priv"'a1'; SYN2='qq'"priv"'b2'
+printf '%s\n%s\n' "$SYN1" "$SYN2" > "$M/priv.txt"
+printf '# only a comment\n   \n\t\n' > "$M/comment.txt"; : > "$M/empty.txt"; mkdir "$M/adir"
+printf 'owner %s here\n' "$SYN1" > "$M/leak.txt"; mkdir "$M/leakdir"; cp "$M/leak.txt" "$M/leakdir/"
+mkdir "$M/cleandir"; echo clean > "$M/cleandir/f.txt"
+rc_of() { "$@" >"$M/out.txt" 2>&1; echo $?; }
+chk() { [ "$2" = "$3" ] && ok "$1" || bad "$1(got=$2 want=$3)"; }
+unset KI027_SCAN_PRIVATE_PATTERNS || true
+chk M1_unset_rc2 "$(rc_of bash "$SCAN" "$M/leakdir")" 2
+grep -q '^PRIVATE_PATTERNS_LOADED=0' "$M/out.txt" && ok M1_unset_loaded0_printed || bad M1_unset_loaded0_printed
+grep -q 'SCAN_ERROR=PRIVATE_PATTERNS_UNSET' "$M/out.txt" && ok M1_unset_error_named || bad M1_unset_error_named
+chk M1_missing_rc2 "$(rc_of env KI027_SCAN_PRIVATE_PATTERNS="$M/nope.txt" bash "$SCAN" "$M/leakdir")" 2
+chk M1_empty_rc2 "$(rc_of env KI027_SCAN_PRIVATE_PATTERNS="$M/empty.txt" bash "$SCAN" "$M/leakdir")" 2
+chk M1_comment_only_rc2 "$(rc_of env KI027_SCAN_PRIVATE_PATTERNS="$M/comment.txt" bash "$SCAN" "$M/leakdir")" 2
+chk M1_is_directory_rc2 "$(rc_of env KI027_SCAN_PRIVATE_PATTERNS="$M/adir" bash "$SCAN" "$M/leakdir")" 2
+chmod 000 "$M/priv_nr.txt" 2>/dev/null; cp "$M/priv.txt" "$M/priv_nr.txt"; chmod 000 "$M/priv_nr.txt"
+if [ "$(id -u)" != 0 ] && ! [ -r "$M/priv_nr.txt" ]; then
+  chk M1_unreadable_rc2 "$(rc_of env KI027_SCAN_PRIVATE_PATTERNS="$M/priv_nr.txt" bash "$SCAN" "$M/leakdir")" 2
+else
+  ok M1_unreadable_rc2_skipped_running_as_root
+fi
+chmod 600 "$M/priv_nr.txt"
+chk M1_flag_override_rc0 "$(rc_of env -u KI027_SCAN_PRIVATE_PATTERNS bash "$SCAN" "$M/leakdir" --allow-no-private-patterns)" 0
+grep -q '^WARN: private patterns not loaded (UNSET)' "$M/out.txt" && grep -q '^PRIVATE_PATTERNS_LOADED=0' "$M/out.txt" && ok M1_flag_override_warn_printed || bad M1_flag_override_warn_printed
+chk M1_loaded_leak_detected_rc1 "$(rc_of env KI027_SCAN_PRIVATE_PATTERNS="$M/priv.txt" bash "$SCAN" "$M/leakdir")" 1
+grep -q '^PRIVATE_PATTERNS_LOADED=2' "$M/out.txt" && ok M1_loaded_count2_printed || bad M1_loaded_count2_printed
+chk M1_loaded_clean_rc0 "$(rc_of env KI027_SCAN_PRIVATE_PATTERNS="$M/priv.txt" bash "$SCAN" "$M/cleandir")" 0
+printf '# comment\n%s\n\n' "$SYN1" > "$M/mixed.txt"
+chk M1_comments_not_counted_loaded1 "$(env KI027_SCAN_PRIVATE_PATTERNS="$M/mixed.txt" bash "$SCAN" "$M/cleandir" 2>&1 | grep -c '^PRIVATE_PATTERNS_LOADED=1')" 1
+# object mode M1 (fail-closed before scanning)
+G3="$W/m1obj"; git init -q "$G3"; echo ok > "$G3/a.txt"; cmt "$G3" t "t@$EX" ok
+chk M1_object_mode_unset_rc2 "$(rc_of env -u KI027_SCAN_PRIVATE_PATTERNS bash "$SCAN" --git-objects "$G3")" 2
+# L1: identities masking in object mode
+G4="$W/l1repo"; git init -q "$G4"; echo ok > "$G4/a.txt"
+NAME_LEAK='zz'"author"'x9'; MAIL_LEAK='zz'"mail"'x9@'"exam""ple.net"
+cmt "$G4" "$NAME_LEAK" "$MAIL_LEAK" ok
+env KI027_SCAN_PRIVATE_PATTERNS="$M/priv.txt" bash "$SCAN" --git-objects "$G4" > "$M/l1.txt" 2>&1
+grep -q -F "$NAME_LEAK" "$M/l1.txt" && bad L1_author_name_masked || ok L1_author_name_masked
+grep -q -F "$MAIL_LEAK" "$M/l1.txt" && bad L1_other_email_hashed || ok L1_other_email_hashed
+grep -q 'sha256:[0-9a-f]\{12\}' "$M/l1.txt" && ok L1_hash_placeholder_present || bad L1_hash_placeholder_present
+C5="$W/l1ok"; git init -q "$C5"; echo ok > "$C5/a.txt"; cmt "$C5" "$NAME_LEAK" "$NOREPLY" ok
+env KI027_SCAN_PRIVATE_PATTERNS="$M/priv.txt" bash "$SCAN" --git-objects "$C5" > "$M/l1ok.txt" 2>&1
+grep -q -F "<$NOREPLY>" "$M/l1ok.txt" && ! grep -q -F "$NAME_LEAK" "$M/l1ok.txt" && ok L1_allowed_noreply_kept_name_masked || bad L1_allowed_noreply_kept_name_masked
 rm -rf "$W"
 echo "SCAN_FIXTURE_TOTAL=$R PASS=$((R-F)) FAIL=$F EXPECTED_TOTAL_SCAN=$EXP_TOTAL_SCAN"
 [ "$F" -eq 0 ] && [ "$R" -eq "$EXP_TOTAL_SCAN" ]
