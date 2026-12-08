@@ -1,0 +1,20 @@
+# 민감정보 스캔 r3 (2026-12-08 11:36:45 KST). 고친 tests/sensitive_scan.sh (F1: 객체 입력 파이프 제거→process substitution, F2: 공개 로그인 문자열과 정확히 같고 로그인 문자에 인접하지 않은 출현만 비공개 패턴 검사 전에 제외). 계정명은 출력에서 가림.
+## 파일 모드: rc=0 SCANNED_FILES=55 SCAN_HITS=0 
+## git 객체 모드: rc=0 SCANNED_OBJECTS=96 SCAN_HITS=0 
+git log --all identities:
+      9 수석 엔지니어 봇 <288264851+<계정>@users.noreply.github.com> | 수석 엔지니어 봇 <288264851+<계정>@users.noreply.github.com>
+## 스캔 fixture / 스캔 변이
+SCAN_FIXTURE_TOTAL=14 PASS=14 FAIL=0 EXPECTED_TOTAL_SCAN=14
+DETECTED pipe_regression_F1
+DETECTED object_rc_always_zero
+DETECTED f2_no_login_removal
+DETECTED f2_no_left_boundary
+DETECTED f2_no_right_boundary
+DETECTED users_path_rule_removed
+DETECTED email_allow_all_noreply
+SCAN_MUTATIONS_TOTAL=7 DETECTED=7
+## 집계기 fixture / 변이
+FIXTURE_TOTAL=79 PASS=79 FAIL=0 EXPECTED_TOTAL=79
+MUTATIONS_TOTAL=33 DETECTED=33
+## 참고: 비공개 패턴 #1(계정명)의 전체 객체 출현 수 — 공개 로그인 문자열 안에 있는 것과 그 밖
+account_occurrences_total=18 public_login_occurrences=18 outside_public_login=0

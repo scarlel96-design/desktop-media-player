@@ -100,6 +100,12 @@ r1 변경(2026-12-08 11:0x KST 총괄 판정 반영): 서브PC 사본 채택(§1
 - 원격 재현(E3): 주장하지 않는다. 이 하네스 repo는 로컬 전용이며 원격에 harness 브랜치가 없다.
 - 커밋 작성자: 총괄 1회 추가 예외(11:16)로 8개 커밋의 author/committer를 총괄이 지정한 GitHub noreply 주소(형식 `288264851+<계정>@users.noreply.github.com`)로 재작성(env-filter만, 트리 동일). 스캔은 이 주소 하나만 허용 커밋 이메일로 본다(`tests/sensitive_scan.sh`).
 
+## 8b. 민감정보 스캔 r3 (검수 r2 F1·F2 반영)
+- F1: `--git-objects` 모드가 `git cat-file … | scan_stream` 파이프로 scan_stream을 subshell에서 돌려 hits가 사라지던 결함(적중을 출력하고도 SCAN_HITS=0, rc=0)을 고쳤다. 입력은 모두 redirection/process substitution으로 준다. 적중이 하나라도 있으면 rc≠0. 유출 fixture(`tests/scan_fixture.sh`: 임시 repo에 가짜 `C:\User"\"s\leak"\"name\x`와 작성자 `t@exam""ple.org`)와 파이프 회귀 변이(`tests/scan_mutations.sh`)로 확인한다.
+- F2(총괄 최종 확정 11:31): 계정명 검사에서 허용하는 것은 공개 GitHub 로그인 문자열(형식 `scar""lel96-design`, 스크립트 안에서 나눠 씀) 하나다. 비공개 패턴 검사 전에, 이 문자열과 정확히 같고 앞뒤가 로그인 문자(`[A-Za-z0-9_-]`)에 인접하지 않은 출현만 뺀다(대소문자 무시). noreply 주소·저장소 URL·작성자 이름 안의 경우는 통과하고, 단독 계정명·`User"\"s\` 경로·앞뒤에 문자가 붙은 로그인 변형은 FAIL이다. 커밋 이메일 허용 목록은 정확한 noreply 주소 하나로 그대로다.
+- 정정: r1·r2 보고서의 '객체 스캔 0건' 주장은 F1 결함 때문에 증거로 쓸 수 없다. r3 재측정 값으로 대체한다(보고서 r3).
+- 주의: 이 절을 처음 넣은 커밋 `baea18e`의 SPEC.md blob에는 가짜 유출 예시 문자열(가짜 Users 경로, 가짜 작성자 이메일)과 공개 로그인 문자열 원문이 그대로 들어 있다. 이력 재작성이 금지돼 이 blob은 남으므로, 작업 트리를 고쳐도 git 객체 모드 스캔은 계속 이 blob에서 적중한다. 처리(재작성 예외 승인 여부)는 총괄 결정.
+
 ## 7. 미복구·UNVERIFIED
 - B1-r2·L2·RESUME_FIRST·TRANSITION·attempts.csv 형식·SHA 결과 파일 형식 원문: UNRECOVERED(RECONSTRUCTED-PROVISIONAL로 대체).
 - H1/H2/H3 판정 규칙 원문: UNRECOVERED(자동 판정 안 함).
