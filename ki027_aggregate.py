@@ -19,6 +19,7 @@ G8_MIN_SUM_DT = 24.0          # minimum included seconds
 B1_MAX_PAIR_MS = 50.0         # first_frame pair gap
 GAP_FLAG_DT = 3.0             # B5: dt>3 included but flagged
 CLOSE_LIMIT = 1.0             # Q4
+XC_TOL_DROPS = 2.0            # PROPOSED crosscheck tolerance (count, format-derived)
 INJECT_CONDS = {'K3', 'K4', 'K5', 'K6', 'K7', 'K8'}
 # B1-r2 (RECONSTRUCTED): events allowed between the two first_frame lines; they are
 # exactly what MaybeFirstFrame() and the posted observer can emit in that gap.
@@ -164,7 +165,7 @@ def r_vo(ivs):
 
 def crosscheck(lines, t0, ivs):
     """PROPOSED (count reconciliation, flag only): diag_summary windows fully inside
-    [t0+10,t0+40] vs R_vo samples over the same span. Mismatch if |dN| > 1 drop."""
+    [t0+10,t0+40] vs R_vo samples over the same span. Mismatch if |dN| > 2 drops (one per span edge: render_path and diag_summary read frame-drop-count separately at each tick)."""
     wins = []
     for l in lines:
         if l['ev'] != 'diag_summary':
@@ -185,7 +186,7 @@ def crosscheck(lines, t0, ivs):
     n_rvo = sum(i['d'] for i in sub)
     det = {'span': [round(s0, 3), round(e0, 3)], 'n_diag': round(n_diag, 3), 'n_rvo': n_rvo,
            'diag_rate': round(n_diag / sum(w[2] for w in wins), 4)}
-    return ('CROSSCHECK_OK' if abs(n_diag - n_rvo) <= 1.0 + 1e-6 else 'CROSSCHECK_MISMATCH'), det
+    return ('CROSSCHECK_OK' if abs(n_diag - n_rvo) <= XC_TOL_DROPS + 1e-6 else 'CROSSCHECK_MISMATCH'), det
 
 
 def eval_run(cond, run_dir, seeds_dir):

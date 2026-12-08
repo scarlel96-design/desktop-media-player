@@ -122,6 +122,9 @@ check('X_ok', r['crosscheck'] == 'CROSSCHECK_OK')
 diag_bad = [L(20, 'diag_summary', 'window=10.000s vo-drop-rate=0.4/s fresh-avg-ms=1')]
 r = run1(HEAD() + SAMPLES(drops={14: 1}) + diag_bad)
 check('X_mismatch_flag_only', r['crosscheck'] == 'CROSSCHECK_MISMATCH' and r['status'] == 'VALID' and any(f.startswith('CROSSCHECK_MISMATCH') for f in r['flags']))
+diag_edge = [L(20, 'diag_summary', 'window=10.000s vo-drop-rate=0.3/s fresh-avg-ms=1')]
+r = run1(HEAD() + SAMPLES(drops={14: 1}) + diag_edge)
+check('X_tolerance_2_edge_ok', r['crosscheck'] == 'CROSSCHECK_OK')
 r = run1(HEAD() + SAMPLES() + [L(8, 'diag_summary', 'window=8.000s vo-drop-rate=0/s')])
 check('X_na_when_no_contained_window', r['crosscheck'] == 'CROSSCHECK_NA')
 

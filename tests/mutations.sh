@@ -10,6 +10,7 @@ muts=(
 "ki027_aggregate.py|s/i\['in'\] and i\['tag'\] == 'OK'\]/i['tag'] == 'OK']/"
 "ki027_aggregate.py|s/elif n == 2:/elif n == 99:/"
 "ki027_aggregate.py|s/if r\[ix\['exit'\]\] != '0':/if False:/"
+"ki027_aggregate.py|s/XC_TOL_DROPS = 2.0/XC_TOL_DROPS = 5.0/"
 "ki027_aggregate.py|s/if len(ff) > 2:/if len(ff) > 3:/"
 "ki027_aggregate.py|s/if len(rp_ff) != 1:/if len(rp_ff) > 2:/"
 "ki027_aggregate.py|s/if l\['ev'\] not in B1R2_ALLOWED_BETWEEN:/if False:/"

@@ -55,7 +55,7 @@
 
 ## 5a. CROSSCHECK (PROPOSED, 표시만)
 - diag_summary 창(엔진 L1205–1240: 첫 프레임에서 기준 초기화, 첫 periodic 표본에서 기준 설정, 10 s 이상마다 `(cur−prev)/wall`) 중 [t0+10, t0+40]에 완전히 포함된 창만 사용.
-- 그 창들의 span에서 R_vo 표본 증가분 합 N_rvo와 N_diag = Σ(rate×window)를 비교. |N_diag − N_rvo| ≤ 1 drop → OK, 초과 → `CROSSCHECK_MISMATCH` 표시. 판정(VALID 등)은 바꾸지 않음.
+- 그 창들의 span에서 R_vo 표본 증가분 합 N_rvo와 N_diag = Σ(rate×window)를 비교. |N_diag − N_rvo| ≤ 2 drops(span 양끝에서 두 기록이 frame-drop-count를 따로 읽어 끝마다 최대 1건 어긋날 수 있음) → OK, 초과 → `CROSSCHECK_MISMATCH` 표시. 판정(VALID 등)은 바꾸지 않음.
 
 ## 6. sha_check (SoT: r1 B2, A+ 64/65)
 - 64줄 = harness 29 + B zip 1 + B/x 32 + media 2; Release 포함 65줄.

@@ -1,0 +1,9 @@
+=== scan 2026-12-08 10:57:07 KST target=/workspace/harness-ki027-rebuild (r0-1)
+-- windows user paths other than <사용자>:
+none
+-- personal media folder name:
+none
+-- tokens:
+none
+-- emails:
+none

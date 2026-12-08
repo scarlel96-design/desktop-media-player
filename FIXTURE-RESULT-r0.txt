@@ -36,6 +36,7 @@ PASS B3_any_occurrence_fail_invalid(L9)
 PASS B3_not_applied_to_K0
 PASS X_ok
 PASS X_mismatch_flag_only
+PASS X_tolerance_2_edge_ok
 PASS X_na_when_no_contained_window
 PASS S_median3
 PASS S_worse_of_2
@@ -62,4 +63,4 @@ PASS H5_mismatch_blocked
 PASS H6_coverage_bx_missing
 PASS H7_cr_in_list_blocked
 PASS H8_partial_root_blocked
-FIXTURE_TOTAL=64 PASS=64 FAIL=0
+FIXTURE_TOTAL=65 PASS=65 FAIL=0
