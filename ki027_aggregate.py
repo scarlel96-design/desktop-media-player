@@ -184,8 +184,9 @@ def crosscheck(lines, t0, ivs):
     n_diag = sum(w[2] * w[3] for w in wins)
     sub = [i for i in ivs if i['tag'] == 'OK' and i['s'] >= s0 - 1e-9 and i['e'] <= e0 + 1e-9]
     n_rvo = sum(i['d'] for i in sub)
+    t_diag = sum(w[2] for w in wins)
     det = {'span': [round(s0, 3), round(e0, 3)], 'n_diag': round(n_diag, 3), 'n_rvo': n_rvo,
-           'diag_rate': round(n_diag / sum(w[2] for w in wins), 4)}
+           'dN': round(n_diag - n_rvo, 3), 'diag_rate': round(n_diag / t_diag, 4), 't_diag': round(t_diag, 3)}
     return ('CROSSCHECK_OK' if abs(n_diag - n_rvo) <= XC_TOL_DROPS + 1e-6 else 'CROSSCHECK_MISMATCH'), det
 
 
@@ -216,6 +217,13 @@ def eval_run(cond, run_dir, seeds_dir):
     r['crosscheck'] = cc; r['crosscheck_detail'] = ccd
     if cc == 'CROSSCHECK_MISMATCH':
         r['flags'].append('CROSSCHECK_MISMATCH(%s)' % json.dumps(ccd, sort_keys=True))
+    if ccd is not None:
+        # display only: every non-zero difference is recorded (count and rate), never used for verdicts
+        ccd['rate_diff_vs_r_vo'] = None if val is None else round(ccd['diag_rate'] - val, 4)
+        if abs(ccd['dN']) > 1e-9:
+            r['flags'].append('CROSSCHECK_DIFF_COUNT(dN=%s)' % ccd['dN'])
+        if ccd['rate_diff_vs_r_vo'] not in (None, 0, 0.0):
+            r['flags'].append('CROSSCHECK_DIFF_RATE(diag_rate=%s r_vo=%s)' % (ccd['diag_rate'], round(val, 4)))
     if end_in:
         r['status'] = 'INVALID:END_FILE_BEFORE_WINDOW_END'
     elif sdt < G8_MIN_SUM_DT:
@@ -295,25 +303,104 @@ def summarize(runs):
     return out
 
 
+MANIFEST_NAME = 'KI027-MANIFEST.json'
+RUN_MANIFEST_NAME = 'manifest.json'
+HEX64 = re.compile(r'^[0-9a-f]{64}$')
+
+
+def load_baseline(path):
+    """Returns (key, obj, reason). key is a canonical string or 'UNKNOWN'.
+    Required fields: id (tag or branch@commit), avcodec, libmpv_sha256 (64 hex)."""
+    if not path or not os.path.isfile(path):
+        return 'UNKNOWN', None, 'ABSENT'
+    try:
+        b = json.load(open(path, encoding='utf-8-sig')).get('ffmpeg_baseline')
+    except (ValueError, AttributeError):
+        return 'UNKNOWN', None, 'UNPARSEABLE'
+    if not isinstance(b, dict):
+        return 'UNKNOWN', None, 'MISSING_FIELD'
+    if not str(b.get('id') or '').strip() or not str(b.get('avcodec') or '').strip() \
+            or not HEX64.match(str(b.get('libmpv_sha256') or '').lower()) or str(b.get('id')).strip().upper() == 'UNKNOWN':
+        return 'UNKNOWN', b, 'MALFORMED'
+    return json.dumps(b, sort_keys=True, ensure_ascii=False), b, 'OK'
+
+
+def resolve_run_baseline(run_dir, res_key, res_obj):
+    rk, ro, rr = load_baseline(os.path.join(run_dir, RUN_MANIFEST_NAME))
+    if rr not in ('ABSENT', 'OK'):
+        return 'UNKNOWN', None, 'RUN_MANIFEST_' + rr
+    if rr == 'OK' and res_key != 'UNKNOWN' and rk != res_key:
+        return 'CONFLICT', None, 'RUN_VS_RESULTS_MANIFEST_DIFFER'
+    if rr == 'OK':
+        return rk, ro, 'RUN_MANIFEST'
+    if res_key != 'UNKNOWN':
+        return res_key, res_obj, 'RESULTS_MANIFEST'
+    return 'UNKNOWN', None, 'NO_MANIFEST'
+
+
+def group_condition(rs, expected_id):
+    """fail-closed: runs with UNKNOWN baseline or a baseline other than --ffmpeg-baseline are not
+    merged; more than one known baseline in a condition -> INCONCLUSIVE:MIXED_FFMPEG_BASELINE."""
+    merged, excluded, keys = [], [], set()
+    for r in rs:
+        k = r.get('ffmpeg_baseline_key', 'UNKNOWN')
+        if r['status'] != 'VALID':
+            continue
+        if k in ('UNKNOWN', 'CONFLICT'):
+            excluded.append((r['run_dir'], 'FFMPEG_BASELINE_UNKNOWN')); continue
+        if expected_id is not None and (r.get('ffmpeg_baseline') or {}).get('id') != expected_id:
+            excluded.append((r['run_dir'], 'FFMPEG_BASELINE_MISMATCH')); continue
+        merged.append(r); keys.add(k)
+    if len(keys) > 1:
+        out = {'N': len(merged), 'M': None, 'verdict': 'INCONCLUSIVE:MIXED_FFMPEG_BASELINE',
+               'baselines': sorted(keys)}
+    else:
+        out = summarize(merged)
+    out['merge_excluded'] = excluded
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('results')
     ap.add_argument('--display-adapter', required=True)
     ap.add_argument('--power', required=True)
     ap.add_argument('--seeds')
-    ap.add_argument('--ffmpeg-baseline', default=None, help='e.g. n7.1.1 (bundle) / n9.1 / n9.0.3 / release/9.1@<sha>')
+    ap.add_argument('--ffmpeg-baseline', default=None, help='expected baseline id, e.g. n7.1.1 / n9.1 / n9.0.3 / release/9.1@<sha>')
+    ap.add_argument('--manifest', default=None, help='results-level manifest outside the results folder (used only if results/KI027-MANIFEST.json is absent)')
     ap.add_argument('--out', required=True)
     a = ap.parse_args(argv)
     env_invalid = a.power.upper() != 'AC'
+    blocked = []
+    in_res = os.path.join(a.results, MANIFEST_NAME)
+    if a.manifest and os.path.isfile(in_res):
+        blocked.append('MANIFEST_SOURCE_AMBIGUOUS')
+        res_key, res_obj, res_src = 'UNKNOWN', None, 'AMBIGUOUS'
+    else:
+        mpath = in_res if os.path.isfile(in_res) else a.manifest
+        res_key, res_obj, res_src = load_baseline(mpath)
     runs = {}
     for d in sorted(os.listdir(a.results)):
         m = RUN_RE.match(d)
         if m and os.path.isdir(os.path.join(a.results, d)):
-            runs.setdefault('%s-%s_%s' % (m.group(1), m.group(2), m.group(3)), []).append(eval_run(m.group(1), os.path.join(a.results, d), a.seeds))
+            rd = os.path.join(a.results, d)
+            r = eval_run(m.group(1), rd, a.seeds)
+            bk, bo, bsrc = resolve_run_baseline(rd, res_key, res_obj)
+            r.update({'ffmpeg_baseline_key': bk, 'ffmpeg_baseline': bo, 'ffmpeg_baseline_source': bsrc})
+            if bk == 'CONFLICT' and r['status'] == 'VALID':
+                r['status'] = 'INVALID:FFMPEG_BASELINE_CONFLICT'
+            runs.setdefault('%s-%s_%s' % (m.group(1), m.group(2), m.group(3)), []).append(r)
     conds = {}
     for k, rs in runs.items():
-        conds[k] = {'INVALID_ENV': True, 'verdict': 'INVALID_ENV'} if env_invalid else summarize(rs)
-    blocked = []
+        conds[k] = {'INVALID_ENV': True, 'verdict': 'INVALID_ENV'} if env_invalid else group_condition(rs, a.ffmpeg_baseline)
+    all_runs = [r for rs in runs.values() for r in rs]
+    n_unknown = sum(1 for r in all_runs if r['ffmpeg_baseline_key'] in ('UNKNOWN', 'CONFLICT'))
+    if n_unknown:
+        blocked.append('FFMPEG_BASELINE_UNKNOWN(%d)' % n_unknown)
+    if len({r['ffmpeg_baseline_key'] for r in all_runs} - {'UNKNOWN', 'CONFLICT'}) > 1:
+        blocked.append('FFMPEG_BASELINE_MIXED')
+    if a.ffmpeg_baseline is not None and any((r.get('ffmpeg_baseline') or {}).get('id') not in (None, a.ffmpeg_baseline) for r in all_runs):
+        blocked.append('FFMPEG_BASELINE_MISMATCH')
     pre, post = sha_checks(a.results)
     blocked += pre + post
     k34, k34r = ki034(a.results)
@@ -325,7 +412,8 @@ def main(argv=None):
         verdict = 'REFUSED_PRE'                      # mirrors ki027_matrix.ps1 L41-49 (non-PASS file / missing pre -> Refuse)
     else:
         verdict = 'BLOCKED' if blocked else 'COMPLETE'
-    out = {'tool': 'ki027_aggregate.py rebuild r0', 'ffmpeg_baseline': a.ffmpeg_baseline or 'UNRECORDED',
+    out = {'tool': 'ki027_aggregate.py rebuild r1', 'ffmpeg_baseline_expected': a.ffmpeg_baseline,
+           'results_manifest_source': res_src, 'results_manifest_path': a.manifest if res_src not in ('ABSENT', 'AMBIGUOUS') and not os.path.isfile(in_res) else (in_res if os.path.isfile(in_res) else None),
            'display_adapter': a.display_adapter, 'render_gpus': gpus, 'XADAPTER': xadapter,
            'H1': 'NOT_JUDGED', 'H2': 'NOT_TESTED(XADAPTER, B4)' if xadapter else 'NOT_JUDGED', 'H3': 'NOT_JUDGED',
            'H_rule': 'RECONSTRUCTION PENDING (SoT text unrecovered); never auto-judged in r0',

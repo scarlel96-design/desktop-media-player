@@ -1,0 +1,22 @@
+# 실 P0 원시 로그 교차검증 r1 (rebuild 집계기 r1, box/python). Gate 증거 아님. 예전 P0 결과는 '재현 불가, Gate 증거 제외' 분류 유지.
+# 입력: box 전용 /workspace/ki027-inputs-20261208/KI027-evidence/results-afterP0.zip sha256=3d20ab1812c7e720c6f23bca2569f4557956bcf90b234553356ea657d5c03fa4 (115365 B; 계정 경로 포함으로 repo 미편입)
+# 집계기 sha256=69ec8a536263b7c17ed7bb2b870a91568f0dcabda3cfc3416d46391d91759933; seeds=inputs/subpc-20261208/KI-027/harness/seeds
+# 순환 검증 한계: RECONSTRUCTED-PROVISIONAL 규칙을 맞춘 같은 로그 4개로 다시 돌린 것이므로 '일치'만 보여 주며 규칙이 옳다는 증거가 아님.
+## A) manifest 없음 (P0 실제 상태) → ffmpeg_baseline UNKNOWN, 병합 안 함
+MATRIX_VERDICT=BLOCKED BLOCKED_REASONS=FFMPEG_BASELINE_UNKNOWN(4),SHA_CHECK_UNRECEIVED(post) KI034=PASS manifest_source=ABSENT
+COND K0-CTL1080P60_B {"M": null, "N": 0, "merge_excluded": [["K0-CTL1080P60_B_run1_try1", "FFMPEG_BASELINE_UNKNOWN"], ["K0-CTL1080P60_B_run2_try1", "FFMPEG_BASELINE_UNKNOWN"], ["K0-CTL1080P60_B_run3_try1", "FFMPEG_BASELINE_UNKNOWN"]], "verdict": "INCONCLUSIVE (N<2)"}
+COND KP-AV1L4K60_B {"M": null, "N": 0, "merge_excluded": [], "verdict": "INCONCLUSIVE (N<2)"}
+RUN K0-CTL1080P60_B_run1_try1 VALID VALID_INTERLEAVED gap_ms=1 between=2 r_vo=0.0351 sum_dt=28.528 drops=1 excluded={} CROSSCHECK_OK {"dN": 0.004, "diag_rate": 0.0491, "n_diag": 1.004, "n_rvo": 1, "rate_diff_vs_r_vo": 0.014, "span": [12.329, 32.761], "t_diag": 20.435} flags=['CROSSCHECK_DIFF_COUNT(dN=0.004)', 'CROSSCHECK_DIFF_RATE(diag_rate=0.0491 r_vo=0.0351)'] baseline=NO_MANIFEST
+RUN K0-CTL1080P60_B_run2_try1 VALID VALID_INTERLEAVED gap_ms=2 between=5 r_vo=0.0701 sum_dt=28.523 drops=2 excluded={} CROSSCHECK_OK {"dN": 0.003, "diag_rate": 0.0493, "n_diag": 1.003, "n_rvo": 1, "rate_diff_vs_r_vo": -0.0208, "span": [12.379, 32.719], "t_diag": 20.336} flags=['CROSSCHECK_DIFF_COUNT(dN=0.003)', 'CROSSCHECK_DIFF_RATE(diag_rate=0.0493 r_vo=0.0701)'] baseline=NO_MANIFEST
+RUN K0-CTL1080P60_B_run3_try1 VALID VALID_INTERLEAVED gap_ms=2 between=5 r_vo=0.0 sum_dt=28.444 drops=0 excluded={} CROSSCHECK_OK {"dN": 0.0, "diag_rate": 0.0, "n_diag": 0.0, "n_rvo": 0, "rate_diff_vs_r_vo": 0.0, "span": [12.095, 32.466], "t_diag": 20.357} flags=[] baseline=NO_MANIFEST
+RUN KP-AV1L4K60_B_run1_try1 INCONCLUSIVE:G8_SUM_DT=18.197<24 VALID_INTERLEAVED gap_ms=1 between=3 r_vo=0.0 sum_dt=18.197 drops=0 excluded={"RESET": 1, "RESUME_FIRST": 1, "TRANSITION": 2} CROSSCHECK_OK {"dN": 0.0, "diag_rate": 0.0, "n_diag": 0.0, "n_rvo": 0, "rate_diff_vs_r_vo": 0.0, "span": [12.118, 24.062], "t_diag": 11.944} flags=[] baseline=NO_MANIFEST
+XADAPTER True ['NVIDIA GeForce RTX 3050 Laptop GPU'] H2 NOT_TESTED(XADAPTER, B4)
+## B) 외부 manifest tests/fixtures/p0-crossval-manifest.json (교차검증 전용)
+MATRIX_VERDICT=BLOCKED BLOCKED_REASONS=SHA_CHECK_UNRECEIVED(post) KI034=PASS manifest_source=OK
+COND K0-CTL1080P60_B {"M": 0.0351, "N": 3, "all_valid_le_1.0": true, "how": "median", "max": 0.0701, "merge_excluded": [], "min": 0.0, "verdict": "MEASURED"}
+COND KP-AV1L4K60_B {"M": null, "N": 0, "merge_excluded": [], "verdict": "INCONCLUSIVE (N<2)"}
+RUN K0-CTL1080P60_B_run1_try1 VALID VALID_INTERLEAVED gap_ms=1 between=2 r_vo=0.0351 sum_dt=28.528 drops=1 excluded={} CROSSCHECK_OK {"dN": 0.004, "diag_rate": 0.0491, "n_diag": 1.004, "n_rvo": 1, "rate_diff_vs_r_vo": 0.014, "span": [12.329, 32.761], "t_diag": 20.435} flags=['CROSSCHECK_DIFF_COUNT(dN=0.004)', 'CROSSCHECK_DIFF_RATE(diag_rate=0.0491 r_vo=0.0351)'] baseline=RESULTS_MANIFEST
+RUN K0-CTL1080P60_B_run2_try1 VALID VALID_INTERLEAVED gap_ms=2 between=5 r_vo=0.0701 sum_dt=28.523 drops=2 excluded={} CROSSCHECK_OK {"dN": 0.003, "diag_rate": 0.0493, "n_diag": 1.003, "n_rvo": 1, "rate_diff_vs_r_vo": -0.0208, "span": [12.379, 32.719], "t_diag": 20.336} flags=['CROSSCHECK_DIFF_COUNT(dN=0.003)', 'CROSSCHECK_DIFF_RATE(diag_rate=0.0493 r_vo=0.0701)'] baseline=RESULTS_MANIFEST
+RUN K0-CTL1080P60_B_run3_try1 VALID VALID_INTERLEAVED gap_ms=2 between=5 r_vo=0.0 sum_dt=28.444 drops=0 excluded={} CROSSCHECK_OK {"dN": 0.0, "diag_rate": 0.0, "n_diag": 0.0, "n_rvo": 0, "rate_diff_vs_r_vo": 0.0, "span": [12.095, 32.466], "t_diag": 20.357} flags=[] baseline=RESULTS_MANIFEST
+RUN KP-AV1L4K60_B_run1_try1 INCONCLUSIVE:G8_SUM_DT=18.197<24 VALID_INTERLEAVED gap_ms=1 between=3 r_vo=0.0 sum_dt=18.197 drops=0 excluded={"RESET": 1, "RESUME_FIRST": 1, "TRANSITION": 2} CROSSCHECK_OK {"dN": 0.0, "diag_rate": 0.0, "n_diag": 0.0, "n_rvo": 0, "rate_diff_vs_r_vo": 0.0, "span": [12.118, 24.062], "t_diag": 11.944} flags=[] baseline=RESULTS_MANIFEST
+XADAPTER True ['NVIDIA GeForce RTX 3050 Laptop GPU'] H2 NOT_TESTED(XADAPTER, B4)

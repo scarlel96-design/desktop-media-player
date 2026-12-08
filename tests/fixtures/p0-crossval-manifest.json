@@ -1,0 +1,4 @@
+{"schema": "ki027-manifest/1",
+ "note": "P0 교차검증 전용(외부 --manifest). 값 출처: SEC-TRA-20261110(FFmpeg n7.1.1, mpv 0.40.0), 2026-12-08 서브PC 인벤토리의 B\\x\\native avcodec-61 filever·libmpv-2.dll SHA. 실행 당시 기록된 manifest가 아님(P0에는 manifest 없음).",
+ "ffmpeg_baseline": {"id": "n7.1.1", "avcodec": "61.19.101", "avformat": "61.7.100", "avutil": "59.39.100",
+  "libmpv_sha256": "ef8cbb703f38a4198c5c313c34a0c5a34c834e62886826f30d15b8dfb10748f6", "native_lock_sha256": null}}

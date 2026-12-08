@@ -26,6 +26,7 @@ def mkrun(root, name, lines):
     d = os.path.join(root, name, 'data'); os.makedirs(d, exist_ok=True)
     open(os.path.join(d, 'spike.log'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     return os.path.join(root, name)
+EXPECTED_TOTAL = 79  # fixed count of check() calls; a dropped case fails the run
 R = []; FAIL = []
 def check(name, cond):
     R.append(name)
@@ -119,12 +120,15 @@ check('B3_not_applied_to_K0', 'b3' not in run1(HEAD() + SAMPLES(), 'K0', tmps))
 diag_ok = [L(20, 'diag_summary', 'window=10.000s vo-drop-rate=0.1/s fresh-avg-ms=1'), L(30, 'diag_summary', 'window=10.000s vo-drop-rate=0/s fresh-avg-ms=1')]
 r = run1(HEAD() + SAMPLES(drops={14: 1}) + diag_ok)
 check('X_ok', r['crosscheck'] == 'CROSSCHECK_OK')
+check('X_zero_dN_no_count_flag', not any(f.startswith('CROSSCHECK_DIFF_COUNT') for f in r['flags']))
+check('X_rate_diff_recorded(denominator)', any(f.startswith('CROSSCHECK_DIFF_RATE') for f in r['flags']) and r['crosscheck_detail']['rate_diff_vs_r_vo'] is not None)
 diag_bad = [L(20, 'diag_summary', 'window=10.000s vo-drop-rate=0.4/s fresh-avg-ms=1')]
 r = run1(HEAD() + SAMPLES(drops={14: 1}) + diag_bad)
 check('X_mismatch_flag_only', r['crosscheck'] == 'CROSSCHECK_MISMATCH' and r['status'] == 'VALID' and any(f.startswith('CROSSCHECK_MISMATCH') for f in r['flags']))
 diag_edge = [L(20, 'diag_summary', 'window=10.000s vo-drop-rate=0.3/s fresh-avg-ms=1')]
 r = run1(HEAD() + SAMPLES(drops={14: 1}) + diag_edge)
 check('X_tolerance_2_edge_ok', r['crosscheck'] == 'CROSSCHECK_OK')
+check('X_nonzero_dN_recorded_even_if_ok', any(f == 'CROSSCHECK_DIFF_COUNT(dN=2.0)' for f in r['flags']) and r['status'] == 'VALID')
 r = run1(HEAD() + SAMPLES() + [L(8, 'diag_summary', 'window=8.000s vo-drop-rate=0/s')])
 check('X_na_when_no_contained_window', r['crosscheck'] == 'CROSSCHECK_NA')
 
@@ -136,7 +140,9 @@ s = A.summarize([V(0.2), {'status': 'INVALID:X'}]); check('S_N1_inconclusive', s
 s = A.summarize([V(0.2), V(0.3), V(1.01)]); check('S_close_needs_all3', s['all_valid_le_1.0'] is False)
 
 # --- matrix / KI-034 / env ---
-def matrix(pre=True, post=True, exit3=False, rm_row=False, orphan=False, fail=False, extra1=False, power='AC', disp='Intel', gpu='NVIDIA GeForce RTX 3050 Laptop GPU'):
+BL = {'id': 'n7.1.1', 'avcodec': '61.19.101', 'libmpv_sha256': 'ef8cbb703f38a4198c5c313c34a0c5a34c834e62886826f30d15b8dfb10748f6'}
+BL9 = {'id': 'n9.1', 'avcodec': '62.0.0', 'libmpv_sha256': '1' * 64}
+def matrix(pre=True, post=True, exit3=False, rm_row=False, orphan=False, fail=False, extra1=False, res_bl=BL, run_bl=None, ext_manifest=None, expect=None, power='AC', disp='Intel', gpu='NVIDIA GeForce RTX 3050 Laptop GPU'):
     tmp = tempfile.mkdtemp(); res = os.path.join(tmp, 'results'); os.makedirs(os.path.join(res, 'attempt_logs'))
     rows = ['"clip","build","run","try","judged","exit_code","exit_class","dir","start","end"']
     for i in (1, 2, 3):
@@ -148,7 +154,15 @@ def matrix(pre=True, post=True, exit3=False, rm_row=False, orphan=False, fail=Fa
     if orphan:
         mkrun(res, 'K0-CTL1080P60_B_run4_try1', HEAD() + SAMPLES())
     open(os.path.join(res, 'attempts.csv'), 'w').write('\n'.join(rows) + '\n')
+    if res_bl is not None:
+        json.dump({'schema': 'ki027-manifest/1', 'ffmpeg_baseline': res_bl}, open(os.path.join(res, 'KI027-MANIFEST.json'), 'w'))
+    for i, b in (run_bl or {}).items():
+        json.dump({'ffmpeg_baseline': b} if b != 'RAW' else {'x': 1}, open(os.path.join(res, 'K0-CTL1080P60_B_run%d_try1' % i, 'manifest.json'), 'w'))
     args = [res, '--display-adapter', disp, '--power', power, '--out', os.path.join(tmp, 'agg')]
+    if ext_manifest is not None:
+        mp = os.path.join(tmp, 'ext-manifest.json'); json.dump({'ffmpeg_baseline': ext_manifest}, open(mp, 'w')); args += ['--manifest', mp]
+    if expect is not None:
+        args += ['--ffmpeg-baseline', expect]
     files = []
     if pre: files += ['pre1', 'pre2']
     if post: files += ['post']
@@ -170,7 +184,28 @@ o = matrix(power='DC'); check('X7_invalid_env_power', o['conditions']['K0-CTL108
 o = matrix(); check('X8_xadapter_H2_not_tested(B4)', o['XADAPTER'] is True and o['H2'].startswith('NOT_TESTED') and o['render_gpus'] == ['NVIDIA GeForce RTX 3050 Laptop GPU'])
 o = matrix(disp='RTX 3050'); check('X8b_gpu_full_name_parsed', o['XADAPTER'] is False)
 o = matrix(disp='NVIDIA'); check('X9_same_adapter_H2_not_judged', o['XADAPTER'] is False and o['H2'] == 'NOT_JUDGED')
-o = matrix(); check('X10_ffmpeg_baseline_unrecorded_flag', o['ffmpeg_baseline'] == 'UNRECORDED')
+o = matrix(res_bl=None); c = o['conditions']['K0-CTL1080P60_B']
+check('F1_no_manifest_unknown_not_merged', c['N'] == 0 and c['verdict'] == 'INCONCLUSIVE (N<2)' and 'FFMPEG_BASELINE_UNKNOWN(3)' in o['BLOCKED_REASONS'] and o['MATRIX_VERDICT'] == 'BLOCKED')
+o = matrix(run_bl={2: BL9}); c = o['conditions']['K0-CTL1080P60_B']
+check('F2_run_vs_results_conflict_invalid', any(r['status'] == 'INVALID:FFMPEG_BASELINE_CONFLICT' for r in o['runs']['K0-CTL1080P60_B']) and c['N'] == 2)
+o = matrix(res_bl=None, run_bl={1: BL, 2: BL, 3: BL9}); c = o['conditions']['K0-CTL1080P60_B']
+check('F3_mixed_baseline_not_merged', c['verdict'] == 'INCONCLUSIVE:MIXED_FFMPEG_BASELINE' and c['M'] is None and 'FFMPEG_BASELINE_MIXED' in o['BLOCKED_REASONS'])
+o = matrix(res_bl=None, run_bl={1: BL, 2: BL}); c = o['conditions']['K0-CTL1080P60_B']
+check('F4_unknown_run_excluded_others_merged', c['N'] == 2 and c['how'] == 'worse_of_2(L1)' and ['K0-CTL1080P60_B_run3_try1', 'FFMPEG_BASELINE_UNKNOWN'] in [list(x) for x in c['merge_excluded']] and 'FFMPEG_BASELINE_UNKNOWN(1)' in o['BLOCKED_REASONS'])
+o = matrix(res_bl={'id': 'n7.1.1', 'avcodec': '61.19.101', 'libmpv_sha256': 'short'})
+check('F5_malformed_is_unknown', 'FFMPEG_BASELINE_UNKNOWN(3)' in o['BLOCKED_REASONS'])
+o = matrix(res_bl={'id': 'UNKNOWN', 'avcodec': '61', 'libmpv_sha256': '0' * 64})
+check('F6_literal_UNKNOWN_is_unknown', 'FFMPEG_BASELINE_UNKNOWN(3)' in o['BLOCKED_REASONS'])
+o = matrix(expect='n9.1'); c = o['conditions']['K0-CTL1080P60_B']
+check('F7_expected_mismatch_excluded', c['N'] == 0 and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
+o = matrix(expect='n7.1.1')
+check('F8_expected_match_complete', o['MATRIX_VERDICT'] == 'COMPLETE' and o['conditions']['K0-CTL1080P60_B']['N'] == 3)
+o = matrix(res_bl=None, ext_manifest=BL)
+check('F9_external_manifest_used', o['MATRIX_VERDICT'] == 'COMPLETE' and o['results_manifest_source'] == 'OK')
+o = matrix(ext_manifest=BL)
+check('F10_two_results_manifests_ambiguous', 'MANIFEST_SOURCE_AMBIGUOUS' in o['BLOCKED_REASONS'] and o['MATRIX_VERDICT'] == 'BLOCKED')
+o = matrix(run_bl={1: 'RAW'})
+check('F11_run_manifest_without_field_unknown', o['conditions']['K0-CTL1080P60_B']['N'] == 2 and 'FFMPEG_BASELINE_UNKNOWN(1)' in o['BLOCKED_REASONS'])
 
 # --- sha_check ---
 def shatree(n_h=29, rel=False, extra=None, mutate=None, cr=False, drop_bx=False, lines=None):
@@ -208,5 +243,7 @@ rc, o = shatree(extra='media.part'); check('H8_partial_root_blocked', rc == 3 an
 
 for n in R:
     print(('FAIL ' if n in FAIL else 'PASS ') + n)
-print('FIXTURE_TOTAL=%d PASS=%d FAIL=%d' % (len(R), len(R) - len(FAIL), len(FAIL)))
-sys.exit(1 if FAIL else 0)
+print('FIXTURE_TOTAL=%d PASS=%d FAIL=%d EXPECTED_TOTAL=%d' % (len(R), len(R) - len(FAIL), len(FAIL), EXPECTED_TOTAL))
+if len(R) != EXPECTED_TOTAL:
+    print('FIXTURE_COUNT_MISMATCH ran=%d expected=%d' % (len(R), EXPECTED_TOTAL))
+sys.exit(1 if FAIL or len(R) != EXPECTED_TOTAL else 0)
