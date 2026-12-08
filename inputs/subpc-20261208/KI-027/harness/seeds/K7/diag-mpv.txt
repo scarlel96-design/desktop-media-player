@@ -1,0 +1,3 @@
+d3d11-adapter=NVIDIA
+cscale=lanczos
+dither-depth=8

@@ -1,0 +1,1 @@
+# KI-027 no-seek script (r1 4.1): comment only, no seek, no pause. U-03: if the engine rejects an empty step list, v0.2 replaces this with "60000 abs 1".

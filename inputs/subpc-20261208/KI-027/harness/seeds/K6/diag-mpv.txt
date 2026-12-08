@@ -1,0 +1,2 @@
+d3d11-adapter=NVIDIA
+cscale=lanczos
