@@ -1,0 +1,10 @@
+검수 docs push 범위 대조 r5 — 2026-12-08 10:5x KST (r4 68dd41f 대체)
+repo /workspace/scribe-builds, HEAD 70bdd1cf4512f0f3788d12c9cb1ae43c28cd1343, worktree clean; remote ls-remote 4ae117a917bbc91ac787e295a8314e7d597f74fc
+1 FF OK, 3 commits (d9ef0ae, 68dd41f, 70bdd1c), author/committer noreply 1종 -> PASS
+2 범위: M CONTINUITY-STATUS-NOW.md, M DECISION_LOG-20261105-20261110.md, A docs/evidence/docs-push/DOCS_PUSH_RANGE_r3_review_4ae117a.txt; +55/-0, 모두 docs/ -> PASS
+3 append-only: 삭제줄 0 -> PASS
+4 diff SHA-256 d3106fea9832d685a472defca9a3a1b7af074893a76a3e7f713faabfeee09444 = 비서 값 -> PASS
+5 근거 파일: 저장소 blob SHA e5e0fd2f...d579, 박스 원본과 cmp 동일 -> PASS. 포함 경로는 /workspace/scribe-builds·저장소 상대 경로뿐, 개인 정보 없음. 'Users\' 1건은 검사 항목 문구("Users\ 실명 0")이며 경로 아님.
+6 비밀값 0, 개인 폴더명 0(patch+트리), 실명 경로 0, backup/refs/original 0 -> PASS
+종합: PASS. 조건: 70bdd1cf4512f0f3788d12c9cb1ae43c28cd1343:refs/heads/docs/sec-builds-20261110 일반 push 1회, force/--all/--tags 금지, push 후 ls-remote=70bdd1c 확인.
+참고: 사용자 상시 승인 (B)는 검수 원문 미확인(UNVERIFIED). 검수 판정은 내용 검토이며 push 승인이 아님.
