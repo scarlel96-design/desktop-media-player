@@ -1,4 +1,6 @@
-# KI-027 하네스 재작성 명세 r0 (harness/ki027-rebuild)
+# KI-027 하네스 재작성 명세 r1 (harness/ki027-rebuild)
+
+r1 변경(2026-12-08 11:0x KST 총괄 판정 반영): 서브PC 사본 채택(§1), RECONSTRUCTED-PROVISIONAL 표기와 사용 제한(§0a), CROSSCHECK 총괄 조건부 승인·표시 전용(§5a), §6a 정정, `ffmpeg_baseline` 채택(§5b), 민감정보 스캔 수정(§8).
 
 작성: 수석 엔지니어 봇, 2026-12-08 KST. 근거 SoT: 원격 `docs/sec-builds-20261110`(로컬 사본 `/workspace/scribe-builds`, tip 70bdd1c, 원격 4ae117a)의 `docs/known-issues/KNOWN_ISSUES.md`, `docs/decisions/DECISION_LOG-20261105-20261110.md`. 플레이어 로그 형식 근거는 레포 커밋 `0dd719d`(측정 빌드 B)의 소스.
 
@@ -7,7 +9,13 @@
 ## 0. 동등성 선언
 - 유실된 하네스 `be9974a`(집계기 `55471ff9…`)와 `cbfa9b8`의 바이트 사본이 아니다. 같다고 주장하지 않는다.
 - 박스에는 비교할 원본 바이트가 없다. 서브PC 배포본의 SHA 목록(`REFERENCE-SUBPC-DEPLOYED-20261208.tsv`, 2026-12-08 10:47 KST 프리체크 인벤토리에서 발췌)은 참고값이며 이번 재작성 파일과 비교 대상이 아니다(서브PC 파일은 PowerShell, 재작성분은 박스 Python).
-- 규칙 표기: **SoT** = SoT 원문에 규칙이 있음. **RECONSTRUCTED** = SoT에 승인·결과 기록은 있으나 규칙 원문이 없어 결과 기록·코드와 모순되지 않게 다시 정의함(검수 확인 필요). **PROPOSED** = 총괄 결정 전 제안, 판정을 바꾸지 않음.
+- 규칙 표기: **SoT** = SoT 원문에 규칙이 있음. **RECONSTRUCTED-PROVISIONAL** = SoT에 승인·결과 기록은 있으나 규칙 원문이 없어 결과 기록·코드와 모순되지 않게 다시 정의함(검수 확인 필요). **PROPOSED** = 총괄 결정 전 제안, 판정을 바꾸지 않음.
+
+## 0a. RECONSTRUCTED-PROVISIONAL 규칙의 사용 제한 (총괄 판정 2026-12-08 11:07)
+- 대상: B1-r2 세부(사이 허용 이벤트), L2 창 포함 방식과 분류 순서, TRANSITION, RESUME_FIRST, END_FILE, H1~H3(자동 판정 안 함). 원문은 레거시 감사 봇이 찾는 중이며 그전까지 이 표기를 유지한다.
+- P0 재측정에는 이 규칙을 쓸 수 있다. 다만 이 규칙에 기대어 낸 판정은 **Conditional**로만 둔다.
+- 다음 둘 중 하나가 끝나기 전에는 이 규칙으로 낸 판정을 **CLOSED 근거로 쓰지 않는다**: (1) 레거시 감사가 원문을 회수해 대조, (2) P0 로그와 무관한, SPEC만 보고 만든 합성 fixture로 독립 검증.
+- 순환 검증 한계: §6a의 실 P0 교차검증은 규칙을 맞출 때 참고한 바로 그 로그 4개로 다시 돌린 것이다. 출력이 같다는 것은 "예전 집계기와 이 4건에서 같은 판정을 낸다"는 것만 보여 줄 뿐, 규칙이 옳다는 증거가 아니다.
 
 ## 1. 범위
 | 구성 | r0 | 비고 |
@@ -15,25 +23,25 @@
 | `ki027_aggregate.py` (박스 집계기) | 재작성 | 원본은 박스 전용이었고 유실 |
 | `ki027_sha_check.py` (박스 참고 구현) | 신규 | 서브PC `ki027_sha_check.ps1`(SoT SHA `4cf91a87…1d71`) 규칙의 박스 대응. ps1 대체 아님 |
 | `tests/fixture_ki027.py`, `tests/mutations.sh` | 재작성 | 합성 로그만 사용 |
-| 서브PC 실행부 ps1 15종·seeds (`ki027_run.ps1`, `ki027_matrix.ps1`, `run_matrix.ps1`, `lib.ps1`, `ki027_lib.ps1`, `record_env.ps1`, `capture_gpu.ps1`, `deploy_builds.ps1`, `ki027_visual.ps1` 등) | **재작성 안 함** | 원문이 SoT에 없음. 서브PC에 배포본이 남아 있고 그 SHA가 SoT 기록값과 일치(§6). 처리 방안은 총괄 결정 |
+| 서브PC 실행부 ps1·seeds | **기준 = 서브PC 사본(SHA 일치)**, 재작성 안 함 | 총괄 판정(a). 사본은 `inputs/subpc-20261208/`(dmp-test 상대 경로)에 바이트 그대로 편입. 단 계정 경로(`Users\\<사용자>\\…`)가 들어 있는 9개 파일과 P0 zip은 민감정보 규칙에 따라 **편입하지 않음**(SHA만 `inputs/subpc-20261208/SHA256SUMS.txt`·`INGEST-VERIFY-r1.txt`에 기록, 바이트는 서브PC·box에만). 편입 26개는 SHA256SUMS와 25/25 MATCH + SHA256SUMS 자체 원본과 동일 |
 
 ## 2. 지표 R_vo (SoT: plan v0.1, Q4)
 - t0 = 첫 `first_frame ok` 줄의 시각. 창 = [t0+10 s, t0+40 s].
 - 표본 = `render_path` 줄(모든 phase). 구간 = 연속 표본 쌍. dt = 두 줄 로그 시각 차(엔진 `DateTime.UtcNow` 기반 wall clock, `FormatDropDeltas`와 같은 기준).
 - 증가분 = 구간 끝 `frame-drop`(누적 `frame-drop-count`) − 시작 `frame-drop`. `vo-drop`(=`vo-delayed-frame-count`)은 판정에 쓰지 않음(SoT, 검수 (3)).
 - R_vo = Σ증가분 / Σdt (포함 구간만).
-- 제외 분류(먼저 분류, 그다음 창 적용 — L2 **RECONSTRUCTED**):
+- 제외 분류(먼저 분류, 그다음 창 적용 — L2 **RECONSTRUCTED-PROVISIONAL**):
   - `DT_NONPOS`: dt ≤ 0 (B5, SoT). dt > 3 s는 포함하고 `GAP_DT>3` 표시(B5, SoT).
   - `RESET`: 증가분 < 0 또는 `frame-drop-reset=1` (SoT 규칙 2 엄격 적용).
-  - `TRANSITION`: 구간 안에 `state` 줄 존재. `RESUME_FIRST`: TRANSITION 바로 다음 구간 (**RECONSTRUCTED**, 이름은 SoT P0 출력 `RESUME_FIRST=1, TRANSITION=2`에서).
+  - `TRANSITION`: 구간 안에 `state` 줄 존재. `RESUME_FIRST`: TRANSITION 바로 다음 구간 (**RECONSTRUCTED-PROVISIONAL**, 이름은 SoT P0 출력 `RESUME_FIRST=1, TRANSITION=2`에서).
   - `NA`: `frame-drop=(n/a)`.
-- 창 포함 = 구간 전체가 창 안(시작 ≥ t0+10, 끝 ≤ t0+40) (**RECONSTRUCTED**).
+- 창 포함 = 구간 전체가 창 안(시작 ≥ t0+10, 끝 ≤ t0+40) (**RECONSTRUCTED-PROVISIONAL**).
 - G8: Σdt < 24 s → `INCONCLUSIVE:G8_SUM_DT=x<24` (SoT).
-- 창 끝 전 `end_file` → INVALID (**RECONSTRUCTED**, 재생 종료 시 창 성립 불가).
+- 창 끝 전 `end_file` → INVALID (**RECONSTRUCTED-PROVISIONAL**, 재생 종료 시 창 성립 불가).
 
 ## 3. first_frame 규칙
 - B1 (SoT, 총괄 2026-11-25): `first_frame ok` 연속 2줄, 간격 ≤ 50 ms → 1 event. `render_path phase=first_frame` 정확히 1회.
-- B1-r2 (승인 SoT: 2026-11-27 02:30 KST 총괄 "KI027-B1-r2 harness Gate PASS", 검수 `B1R2_review_be9974a.txt` PASS, 결과 표기 `VALID (INTERLEAVED)`. 규칙 원문은 SoT에 없음 → **RECONSTRUCTED**):
+- B1-r2 (승인 SoT: 2026-11-27 02:30 KST 총괄 "KI027-B1-r2 harness Gate PASS", 검수 `B1R2_review_be9974a.txt` PASS, 결과 표기 `VALID (INTERLEAVED)`. 규칙 원문은 SoT에 없음 → **RECONSTRUCTED-PROVISIONAL**):
   - `first_frame ok` 0줄 → `INVALID:NO_FIRST_FRAME`; 3줄 이상 → `INVALID:FIRST_FRAME_COUNT=n`.
   - 2줄이면 간격 0~50 ms 필수(초과 `INVALID:FIRST_FRAME_PAIR_GAP_MS`).
   - 두 줄 사이 허용 이벤트 = `MaybeFirstFrame()`(0dd719d L1071–1086: `_logger.FirstFrame()` → `Raise(OnFirstFrame)`(SynchronizationContext.Post, L1420) → `LogRenderPath("first_frame")` → `ReportHwdec()`)와 그 직후 엔진이 낼 수 있는 이벤트: `render_path`(phase=first_frame만), `hwdec_active`, `hwdec_fallback`, `gpu_device`, `cscale_decision`, `mpv_event`(start_file/end_file 제외), `state`. 그 밖의 이벤트나 `render_path` 다른 phase가 끼면 `INVALID:FIRST_FRAME_NOT_ADJACENT(foreign=…)`.
@@ -51,11 +59,25 @@
 - SHA 체크 결과: results 폴더의 `KI027-SHA-CHECK-<pre1|pre2|post>-*.txt`, 마지막 `SHA_CHECK_VERDICT=` 줄 기준(서브PC 사본 `ki027_matrix.ps1` `3902714a…3a91` L41–49와 같은 형식, 2026-12-08 입력 폴더로 확인). PASS 아닌 파일이 하나라도 있거나 pre1·pre2 PASS가 없으면 `REFUSED_PRE`(L48 `if ($v -ne 'PASS') { Refuse … }`의 박스 대응). post 없음 → `BLOCKED (SHA_CHECK_UNRECEIVED(post))`.
 - KI-034 any-attempt 규칙(SoT 승인 2026-11-19 02:56): `attempts.csv` 모든 시도 exit 0, 시도마다 `attempt_logs/<run>.out.txt` 존재, 로그만 있고 행이 없으면 `M2_ATTEMPT_ROW_REMOVED`, 시도 행 없는 run 폴더 → BLOCKED. (`attempts.csv` 실제 형식: 따옴표 CSV `clip,build,run,try,judged,exit_code,exit_class,dir,start,end`, P0 원시 zip `3d20ab18…fa4`에서 확인. exit_code≠0 또는 exit_class≠OK → BLOCKED.)
 - H1/H2/H3: r0은 자동 판정하지 않음(`NOT_JUDGED`). B4(SoT): 렌더 GPU(`gpu_device`)와 `--display-adapter`가 다르면 `XADAPTER=true`, H2=`NOT_TESTED(XADAPTER, B4)`.
-- `ffmpeg_baseline`: 인자 미지정 시 `UNRECORDED`(표시만, PROPOSED 필드).
 
-## 5a. CROSSCHECK (PROPOSED, 표시만)
+## 5b. ffmpeg_baseline (총괄 채택 2026-12-08 11:0x, fail-closed)
+- 형식(`ki027-manifest/1`): `{"ffmpeg_baseline": {"id": "<태그 또는 branch@commit>", "avcodec": "<버전>", "libmpv_sha256": "<64 hex>", "avformat"?, "avutil"?, "native_lock_sha256"?}}`. 비교 키 = 객체 전체(정렬 JSON).
+- 출처: run 폴더 `manifest.json`(우선) → results 폴더 `KI027-MANIFEST.json` → `--manifest <파일>`(results 폴더에 manifest가 없을 때만). results 폴더 manifest와 `--manifest`가 둘 다 있으면 `MANIFEST_SOURCE_AMBIGUOUS` → BLOCKED.
+- UNKNOWN: 파일 없음, 필드 없음, 파싱 실패, `id`/`avcodec` 비었음, `libmpv_sha256`가 64 hex가 아님, `id`가 문자 그대로 UNKNOWN. **UNKNOWN 실행은 어느 조건에도 병합하지 않는다**(`merge_excluded`에 기록). 하나라도 있으면 `FFMPEG_BASELINE_UNKNOWN(n)` → BLOCKED.
+- run manifest와 results manifest가 다르면 그 run은 `INVALID:FFMPEG_BASELINE_CONFLICT`.
+- 한 조건 안에 알려진 기준선이 둘 이상이면 `INCONCLUSIVE:MIXED_FFMPEG_BASELINE`(M 없음), 매트릭스 `FFMPEG_BASELINE_MIXED` → BLOCKED.
+- `--ffmpeg-baseline <id>`를 주면 id가 다른 run은 병합하지 않고 `FFMPEG_BASELINE_MISMATCH` → BLOCKED.
+- 필드를 채우는 방법: 서브PC 사본 `record_env.ps1`(`bfb8c670…05c4`)은 고치지 않는다. **후속: 별도 커밋·검수 필요**(record_env 확장 또는 deploy 단계에서 manifest 생성. 근거 값은 native-lock.json과 `B\\x\\native` DLL filever·libmpv SHA).
+- P0(2026-11-27)에는 manifest가 없으므로 그 로그는 UNKNOWN → 병합 안 됨(§6a A).
+
+## 5a. CROSSCHECK (총괄 조건부 승인 2026-12-08 11:0x · 표시 전용 · PROPOSED)
 - diag_summary 창(엔진 L1205–1240: 첫 프레임에서 기준 초기화, 첫 periodic 표본에서 기준 설정, 10 s 이상마다 `(cur−prev)/wall`) 중 [t0+10, t0+40]에 완전히 포함된 창만 사용.
-- 그 창들의 span에서 R_vo 표본 증가분 합 N_rvo와 N_diag = Σ(rate×window)를 비교. |N_diag − N_rvo| ≤ 2 drops(span 양끝에서 두 기록이 frame-drop-count를 따로 읽어 끝마다 최대 1건 어긋날 수 있음) → OK, 초과 → `CROSSCHECK_MISMATCH` 표시. 판정(VALID 등)은 바꾸지 않음.
+- 그 창들의 span에서 R_vo 표본 증가분 합 N_rvo와 N_diag = Σ(rate×window)를 비교. |N_diag − N_rvo| ≤ 2 drops(span 양끝에서 두 기록이 frame-drop-count를 따로 읽어 끝마다 최대 1건 어긋날 수 있다는 이론값) → OK, 초과 → `CROSSCHECK_MISMATCH` 표시.
+- **공식 지표는 R_vo 하나다.** diag는 표시만 하고 판정(VALID/INCONCLUSIVE/조건 M/Close 기준)이나 Gate 근거로 쓰지 않는다. 50 ms·24 s·1.0/s 3회 임계값은 그대로다.
+- 0이 아닌 차이는 OK여도 모두 출력·기록한다: `CROSSCHECK_DIFF_COUNT(dN=…)`, `CROSSCHECK_DIFF_RATE(diag_rate=… r_vo=…)`, `crosscheck_detail`의 `dN`·`t_diag`·`rate_diff_vs_r_vo`.
+- 한계: ±2 drops는 K0처럼 30 s에 0~2 drops인 저율 조건에서는 거의 항상 OK가 되어 **감지력이 낮다**. 그래서 PROPOSED·표시 전용으로만 두며, 허용치를 판정에 쓰거나 바꾸려면 총괄 결정이 필요하다.
+- 조건: 검수가 이 변경이 **소급 완화가 아님**을 확인해야 한다.
+- 완화가 아닌 근거: 예전 SoT 기록에서도 CROSSCHECK_MISMATCH는 run을 INVALID로 만들지 않았다(K0 run1·run2는 MISMATCH 표시와 함께 VALID로 집계돼 M(K0)에 들어갔다, KNOWN_ISSUES L759·L762). 즉 예전에도 교차검증은 판정 입력이 아니었고, 이번 변경은 표시 규칙만 바꾼다. 판정에 쓰는 R_vo의 정의·창·제외 규칙·임계값(50 ms, 24 s, 1.0/s 3회)은 바뀌지 않았고, 차이 값은 오히려 더 많이(0이 아닌 모든 차이) 기록한다. 따라서 이 변경으로 INVALID나 INCONCLUSIVE였던 run이 VALID가 되거나 M이 바뀌는 경로가 없다.
 
 ## 6. sha_check (SoT: r1 B2, A+ 64/65)
 - 64줄 = harness 29 + B zip 1 + B/x 32 + media 2; Release 포함 65줄.
@@ -63,10 +85,17 @@
 - 참고(대조 아님, 서브PC 인벤토리 기준): 서브PC `KI-027\KI027-EXPECTED-SHA.txt` = `7249404b…7d26`(6396 B), `ki027_sha_check.ps1` = `4cf91a87…1d71`, `record_env.ps1` = `bfb8c670…05c4`, 두 클립 = `5a1eeb77…a2f8`/`5aedcdcc…37c5`. 모두 SoT 기록값과 같은 값.
 
 ## 6a. 실 P0 원시 로그 교차검증 (Gate 증거 아님)
-- 입력 `results-afterP0.zip` `3d20ab18…fa4`(SoT 값과 같음, 성능 봇이 서브PC에서 가져옴). 결과 `REAL-P0-CROSSVALIDATION-r0.txt`: K0 R_vo 0.0351/0.0701/0.0, M(K0)=0.0351, KP `INCONCLUSIVE:G8_SUM_DT=18.197<24`(RESET 1, RESUME_FIRST 1, TRANSITION 2), MATRIX BLOCKED `SHA_CHECK_UNRECEIVED(post)`, KI034 PASS — SoT 기록 출력값과 모두 같음. 따라서 L2·RESUME_FIRST·TRANSITION·B1-r2 재구성은 이 4개 로그에 대해 예전 집계기와 같은 판정을 냄(4건 한정, 일반 동등성 아님).
+- 입력 `results-afterP0.zip` `3d20ab18…fa4`(115365 B, SoT 값과 같음, box 전용·repo 미편입). 결과 `REAL-P0-CROSSVALIDATION-r1.txt`(r0 기록은 대체됨).
+- **정정(r0의 "SoT 기록 출력값과 모두 같음"은 틀림):** 판정 값은 같다 — K0 R_vo 0.0351/0.0701/0.0, M(K0)=0.0351(외부 manifest를 준 경우 B), KP `INCONCLUSIVE:G8_SUM_DT=18.197<24`(RESET 1, RESUME_FIRST 1, TRANSITION 2), MATRIX BLOCKED `SHA_CHECK_UNRECEIVED(post)`, KI034 PASS. 그러나 **CROSSCHECK 표시는 다르다**: SoT KNOWN_ISSUES L762에서 K0 run1·run2는 `CROSSCHECK_MISMATCH`(0.0491 vs 0.0351, 0.0493 vs 0.0701)였고 재작성본은 `CROSSCHECK_OK`다. 이것은 **정의가 바뀌어 생긴 차이**다. 원인은 분모 차이: run1은 같은 drop 1건을 R_vo는 28.53 s, diag는 20.43 s로 나눴고, run2는 두 번째 drop이 diag span 밖(32.7–40 s)에 있었다. 재작성본은 이 차이를 `CROSSCHECK_DIFF_COUNT`·`CROSSCHECK_DIFF_RATE`로 그대로 기록한다.
+- manifest 없이 돌리면(A, P0 실제 상태) 4개 run 모두 `FFMPEG_BASELINE_UNKNOWN`이라 병합되지 않고 M(K0)는 없다(§5b).
+- 순환 검증 한계는 §0a를 따른다. 일치는 규칙이 옳다는 증거가 아니다.
+
+## 8. 민감정보 스캔 (r1, S1 수정)
+- `tests/sensitive_scan.sh <dir>` / `--git-objects <repo>`: 예외 계정 없이 `Users` 폴더 아래 계정 폴더 경로(백슬래시·슬래시 모두)를 모두 잡고, 출력에서 계정 구간을 `<사용자>`로 가린다. 토큰·개인키·이메일(github noreply 제외)도 검사. 개인 폴더명 같은 비공개 패턴은 저장소 밖 파일(`$KI027_SCAN_PRIVATE_PATTERNS`)에서 읽고 `PRIVATE#n` 번호로만 출력한다.
+- r0 스캔 파일(`SENSITIVE-SCAN-r0*.txt`)의 계정명은 총괄 승인 이력 재작성(1회 예외)으로 처음 들어간 커밋부터 `<사용자>`로 바꿨다. 새 결과는 `SENSITIVE-SCAN-r1.txt`.
 
 ## 7. 미복구·UNVERIFIED
-- B1-r2·L2·RESUME_FIRST·TRANSITION·attempts.csv 형식·SHA 결과 파일 형식 원문: UNRECOVERED(RECONSTRUCTED로 대체).
+- B1-r2·L2·RESUME_FIRST·TRANSITION·attempts.csv 형식·SHA 결과 파일 형식 원문: UNRECOVERED(RECONSTRUCTED-PROVISIONAL로 대체).
 - H1/H2/H3 판정 규칙 원문: UNRECOVERED(자동 판정 안 함).
 - 예전 CROSSCHECK 정의(0.0491/0.0493 산출식): UNRECOVERED.
 - 서브PC ps1 실행부: 재작성 안 함.
