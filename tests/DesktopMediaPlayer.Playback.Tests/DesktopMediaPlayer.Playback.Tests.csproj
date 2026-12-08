@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\DesktopMediaPlayer.Engine.Mpv\DecoderFallbackNotice.cs" Link="Sources\DecoderFallbackNotice.cs" />
     <Compile Include="..\..\src\DesktopMediaPlayer.Shell\DecoderNoticeDispatch.cs" Link="Sources\DecoderNoticeDispatch.cs" />
+    <Compile Include="..\..\src\DesktopMediaPlayer.Shell\OsdNoticePolicy.cs" Link="Sources\OsdNoticePolicy.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\DesktopMediaPlayer.Contracts\DesktopMediaPlayer.Contracts.csproj" />

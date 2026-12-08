@@ -243,8 +243,18 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
     public void OnHardwareAccelChanged(bool active, string reason) =>
         FanOut(o => o.OnHardwareAccelChanged(active, reason));
 
-    public void OnDecoderFallback() =>
-        FanOut(o => (o as IDecoderFallbackObserver)?.OnDecoderFallback());
+    public void OnDecoderFallback(Func<bool> isCurrent, Action<bool> complete)
+    {
+        IDecoderFallbackObserver? receiver;
+        lock (_observersGate)
+        {
+            receiver = _disposed ? null : _observers.OfType<IDecoderFallbackObserver>().FirstOrDefault();
+        }
+
+        // This optional notification has one UI receiver, unlike general observer fan-out.
+        if (receiver is null) complete(false);
+        else receiver.OnDecoderFallback(isCurrent, complete);
+    }
 
     /// <summary>S13 Soft: fan-out ≤100ms; suppress identical (pos,dur); always deliver latest pending.</summary>
     public void OnPositionChanged(double positionSeconds, double durationSeconds)

@@ -41,12 +41,10 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
     private static readonly TimeSpan HoverThrottle = TimeSpan.FromMilliseconds(100);
     private double _subtitleOffsetSeconds;
     private readonly DispatcherTimer _osdFadeTimer;
-    private readonly DispatcherTimer _decoderNoticeTimer;
     private volatile bool _windowClosed;
     private long _decoderNoticeEpoch;
-    private DateTime _osdShownUtc = DateTime.MinValue;
+    private readonly OsdNoticePolicy _osdNotice = new();
     private const double SubtitleOffsetStepSeconds = 0.1;
-    private static readonly TimeSpan OsdVisible = TimeSpan.FromSeconds(1.2);
 
     public MainWindow()
     {
@@ -66,11 +64,6 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
             Interval = TimeSpan.FromMilliseconds(50)
         };
         _osdFadeTimer.Tick += OsdFadeTimer_Tick;
-        _decoderNoticeTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromSeconds(3)
-        };
-        _decoderNoticeTimer.Tick += (_, _) => HideDecoderNotice();
         _autoHideTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(2.5)
@@ -641,30 +634,18 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
 
     private void ShowTopmostOsd()
     {
-        SubtitleOsdText.Text = Topmost ? "Always on top: On" : "Always on top: Off";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd(Topmost ? "Always on top: On" : "Always on top: Off");
     }
 
     private void ShowVolumeOsd()
     {
-        SubtitleOsdText.Text = $"Volume {(int)Math.Round(VolumeSlider.Value)}";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd($"Volume {(int)Math.Round(VolumeSlider.Value)}");
     }
 
     /// <summary>S25 Soft: Mute On/Off Opacity OSD (same Soft path as ShowVolumeOsd).</summary>
     private void ShowMuteOsd()
     {
-        SubtitleOsdText.Text = _muteUi ? "Mute On" : "Mute Off";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd(_muteUi ? "Mute On" : "Mute Off");
     }
 
     /// <summary>S30 Soft: copy current media path to Clipboard; missing path Soft no-op.</summary>
@@ -691,11 +672,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         try
         {
             Clipboard.SetText(path);
-            SubtitleOsdText.Text = "Path copied";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Path copied");
         }
         catch (System.Exception ex)
         {
@@ -734,11 +711,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         try
         {
             Clipboard.SetText(name);
-            SubtitleOsdText.Text = "Filename copied";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Filename copied");
         }
         catch (System.Exception ex)
         {
@@ -777,11 +750,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         try
         {
             Clipboard.SetText(dir);
-            SubtitleOsdText.Text = "Folder copied";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Folder copied");
         }
         catch (System.Exception ex)
         {
@@ -836,11 +805,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         try
         {
             Clipboard.SetText(title);
-            SubtitleOsdText.Text = "Title copied";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Title copied");
         }
         catch (System.Exception ex)
         {
@@ -861,11 +826,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         if (string.IsNullOrWhiteSpace(text) || text == "--:--") return;
         try {
           Clipboard.SetText(text);
-          SubtitleOsdText.Text = "Time copied";
-          SubtitleOsdText.Opacity = 1;
-          _osdShownUtc = DateTime.UtcNow;
-          _osdFadeTimer.Stop();
-          _osdFadeTimer.Start();
+          ShowOsd("Time copied");
         } catch { /* Soft ignore clipboard Soft */ }
     }
 
@@ -881,11 +842,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         if (string.IsNullOrWhiteSpace(text) || text == "--:--") return;
         try {
           Clipboard.SetText(text);
-          SubtitleOsdText.Text = "Length copied";
-          SubtitleOsdText.Opacity = 1;
-          _osdShownUtc = DateTime.UtcNow;
-          _osdFadeTimer.Stop();
-          _osdFadeTimer.Start();
+          ShowOsd("Length copied");
         } catch { /* Soft ignore clipboard Soft */ }
     }
 
@@ -904,11 +861,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         if (string.IsNullOrWhiteSpace(text) || text == "--:--") return;
         try {
           Clipboard.SetText(text);
-          SubtitleOsdText.Text = "Remaining copied";
-          SubtitleOsdText.Opacity = 1;
-          _osdShownUtc = DateTime.UtcNow;
-          _osdFadeTimer.Stop();
-          _osdFadeTimer.Start();
+          ShowOsd("Remaining copied");
         } catch { /* Soft ignore clipboard Soft */ }
     }
 
@@ -962,11 +915,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
                 Arguments = "/select," + '"' + path + '"',
                 UseShellExecute = true
             });
-            SubtitleOsdText.Text = "Shown in folder";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Shown in folder");
         }
         catch (System.Exception ex)
         {
@@ -1006,11 +955,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         _facade.SelectTrack(MediaTrackKind.Audio, next.Id);
 
         var label = next.Title ?? next.Language ?? ("#" + next.Id);
-        SubtitleOsdText.Text = "Audio " + label;
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd("Audio " + label);
     }
 
     /// <summary>S43 Soft: cycle subtitle tracks Soft via ListTracks+SelectTrack Soft wrap; no flyout Soft open.</summary>
@@ -1044,11 +989,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         _facade.SelectTrack(MediaTrackKind.Subtitle, next.Id);
 
         var label = next.Title ?? next.Language ?? ("#" + next.Id);
-        SubtitleOsdText.Text = "Subtitle " + label;
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd("Subtitle " + label);
     }
 
     /// <summary>S44 Soft: cycle video tracks Soft via ListTracks+SelectTrack Soft wrap; no flyout Soft open.</summary>
@@ -1082,11 +1023,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         _facade.SelectTrack(MediaTrackKind.Video, next.Id);
 
         var label = next.Title ?? next.Language ?? ("#" + next.Id);
-        SubtitleOsdText.Text = "Video " + label;
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd("Video " + label);
     }
 
     /// <summary>S35 Soft: toggle chrome pin Soft (no persist).</summary>
@@ -1097,19 +1034,14 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         {
             ShowChrome();
             _autoHideTimer.Stop();
-            SubtitleOsdText.Text = "Chrome pinned";
         }
         else
         {
             ArmAutoHide();
-            SubtitleOsdText.Text = "Chrome unpinned";
         }
 
         PersistChromePinPrefs();
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd(_chromePinned ? "Chrome pinned" : "Chrome unpinned");
     }
 
     private void RefreshMuteGlyph()
@@ -1230,32 +1162,39 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
     private void ShowSubtitleOffsetOsd()
     {
         var sign = _subtitleOffsetSeconds >= 0 ? "+" : "";
-        SubtitleOsdText.Text = $"Subtitle {sign}{_subtitleOffsetSeconds:0.0}s";
+        ShowOsd($"Subtitle {sign}{_subtitleOffsetSeconds:0.0}s");
+    }
+
+    private bool ShowOsd(string text, OsdPriority priority = OsdPriority.Normal)
+    {
+        if (priority == OsdPriority.System && ErrorText.Visibility == Visibility.Visible) return false;
+        if (!_osdNotice.Request(text, Environment.TickCount64, priority)) return false;
+        SubtitleOsdText.Text = text;
         SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
         _osdFadeTimer.Stop();
         _osdFadeTimer.Start();
+        return true;
     }
 
     private void OsdFadeTimer_Tick(object? sender, EventArgs e)
     {
-        var elapsed = DateTime.UtcNow - _osdShownUtc;
-        if (elapsed < OsdVisible)
+        var now = Environment.TickCount64;
+        if (_osdNotice.TakeDeferred(now) is { } deferred)
         {
-            SubtitleOsdText.Opacity = 1;
+            ShowOsd(deferred);
             return;
         }
 
-        var fade = (elapsed - OsdVisible).TotalMilliseconds / 300.0;
-        if (fade >= 1)
-        {
-            SubtitleOsdText.Opacity = 0;
-            SubtitleOsdText.Text = "";
-            _osdFadeTimer.Stop();
-            return;
-        }
+        var opacity = _osdNotice.OpacityAt(now);
+        if (opacity == 0) ClearOsd();
+        else SubtitleOsdText.Opacity = opacity;
+    }
 
-        SubtitleOsdText.Opacity = Math.Clamp(1.0 - fade, 0, 1);
+    private void ClearOsd()
+    {
+        SubtitleOsdText.Opacity = 0;
+        SubtitleOsdText.Text = "";
+        _osdFadeTimer.Stop();
     }
 
     private void CommitSeek()
@@ -1291,21 +1230,13 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
     /// <summary>S57 Soft: OSD "position / duration" after keyboard seek; display only.</summary>
     private void ShowSeekOsd(double target, double duration)
     {
-        SubtitleOsdText.Text = $"{FormatTime(target, true)} / {FormatTime(duration, duration > 0)}";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd($"{FormatTime(target, true)} / {FormatTime(duration, duration > 0)}");
     }
 
     /// <summary>S60 Soft: OSD "Paused"/"Play" after Space/MediaPlayPause key; display only.</summary>
     private void ShowPlayPauseOsd(bool paused)
     {
-        SubtitleOsdText.Text = paused ? "Paused" : "Play";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd(paused ? "Paused" : "Play");
     }
 
     /// <summary>S63 Soft: OSD "n / total" after previous/next track; display only.</summary>
@@ -1316,31 +1247,19 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
             return;
         }
 
-        SubtitleOsdText.Text = $"{_playlist.CurrentIndex + 1} / {_playlist.Items.Count}";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd($"{_playlist.CurrentIndex + 1} / {_playlist.Items.Count}");
     }
 
     /// <summary>S64 Soft: OSD "Stopped" after Stop (button/Ctrl+S/MediaStop); display only.</summary>
     private void ShowStoppedOsd()
     {
-        SubtitleOsdText.Text = "Stopped";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd("Stopped");
     }
 
     /// <summary>S61 Soft: OSD "Frame +1"/"Frame -1" after frame-step key; display only.</summary>
     private void ShowFrameStepOsd(int delta)
     {
-        SubtitleOsdText.Text = delta > 0 ? "Frame +1" : "Frame -1";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd(delta > 0 ? "Frame +1" : "Frame -1");
     }
 
     /// <summary>S23 Soft: Home → Seek(0) via existing Facade Seek.</summary>
@@ -1475,6 +1394,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
 
     private void ShowError(string message)
     {
+        if (_osdNotice.CancelSystem()) ClearOsd();
         SetOpeningSpinner(false);
         ErrorText.Text = message;
         ErrorText.Visibility = Visibility.Visible;
@@ -2454,7 +2374,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
             if (state is not PlaybackState.Playing)
             {
                 Interlocked.Increment(ref _decoderNoticeEpoch);
-                HideDecoderNotice();
+                if (state == PlaybackState.Opening && _osdNotice.CancelSystem()) ClearOsd();
             }
 
             StatusText.Text = $"State: {state}";
@@ -2506,26 +2426,32 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
         });
     }
 
-    public void OnDecoderFallback()
+    public void OnDecoderFallback(Func<bool> isCurrent, Action<bool> complete)
     {
         var epoch = Interlocked.Read(ref _decoderNoticeEpoch);
         DecoderNoticeDispatch.Post(
-            action => Dispatcher.BeginInvoke(DispatcherPriority.Background, action),
+            action =>
+            {
+                var op = Dispatcher.BeginInvoke(DispatcherPriority.Background, action);
+                op.Aborted += (_, _) => complete(false);
+                if (op.Status == DispatcherOperationStatus.Aborted) complete(false);
+            },
             () => _windowClosed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished,
             () =>
             {
-                if (epoch != Interlocked.Read(ref _decoderNoticeEpoch) ||
-                    _facade?.GetState() != PlaybackState.Playing) return;
-                DecoderFallbackStatus.Visibility = Visibility.Visible;
-                _decoderNoticeTimer.Stop();
-                _decoderNoticeTimer.Start();
-            });
-    }
-
-    private void HideDecoderNotice()
-    {
-        _decoderNoticeTimer.Stop();
-        DecoderFallbackStatus.Visibility = Visibility.Collapsed;
+                var displayed = false;
+                try
+                {
+                    if (epoch == Interlocked.Read(ref _decoderNoticeEpoch) && isCurrent() &&
+                        _facade?.GetState() == PlaybackState.Playing &&
+                        TryFindResource("DecoderFallbackNoticeText") is string text)
+                    {
+                        displayed = ShowOsd(text, OsdPriority.System);
+                    }
+                }
+                finally { complete(displayed); }
+            },
+            () => complete(false));
     }
 
     public void OnPositionChanged(double positionSeconds, double durationSeconds)
@@ -2555,11 +2481,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
     /// <summary>S62 Soft: OSD "Screenshot → file" after screenshot save; display only.</summary>
     private void ShowScreenshotOsd(string path)
     {
-        SubtitleOsdText.Text = $"Screenshot → {Path.GetFileName(path)}";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd($"Screenshot → {Path.GetFileName(path)}");
     }
 
     private void Screenshot_Click(object sender, RoutedEventArgs e)
@@ -2640,7 +2562,6 @@ public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObs
     protected override void OnClosed(EventArgs e)
     {
         _windowClosed = true;
-        _decoderNoticeTimer.Stop();
 #if DMP_DIAG
         (Application.Current as App)?.DiagSeek?.Stop();
 #endif

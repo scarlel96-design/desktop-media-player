@@ -41,6 +41,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     private long _loadGeneration; // A5-a: bumped by Open/Stop/Close/Dispose/retry; stale vo-configured timeouts are ignored
     private long _voDeadlineGeneration;
     private readonly DecoderFallbackNotice _decoderFallbackNotice = new();
+    private long _fallbackDeliveryEpoch;
     private long _decoderFallbackProbeAt;
     private DateTime _voDeadlineUtc = DateTime.MaxValue;
     private DateTime _lastMetricsUtc = DateTime.MinValue;
@@ -203,7 +204,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             _seekCount = 0;
         }
 
-        if (rc >= 0) _decoderFallbackNotice.Interrupt();
+        if (rc >= 0) InterruptDecoderFallback();
         _seekCount += rc >= 0 && _seekRequestTs != 0 ? 1 : 0;
     });
 
@@ -222,7 +223,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             _seekCount = 0;
         }
 
-        if (rc >= 0) _decoderFallbackNotice.Interrupt();
+        if (rc >= 0) InterruptDecoderFallback();
         _seekCount += rc >= 0 && _seekRequestTs != 0 ? 1 : 0;
     });
 
@@ -471,7 +472,9 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
 
         var value = id <= 0 ? "no" : id.ToString(CultureInfo.InvariantCulture);
-        Check(MpvNative.mpv_set_property_string(_mpv, prop, value), prop);
+        var rc = MpvNative.mpv_set_property_string(_mpv, prop, value);
+        if (rc >= 0 && kind == MediaTrackKind.Video) InterruptDecoderFallback();
+        Check(rc, prop);
     });
 
     public void LoadExternalSubtitle(string path) => Post(() =>
@@ -816,14 +819,14 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 }
                 break;
             case MpvEventIds.VideoReconfig:
-                _decoderFallbackNotice.Interrupt();
+                InterruptDecoderFallback();
                 LogUnhandledEvent(evt.event_id);
                 ApplyCscalePolicy(logDecision: true);
                 break;
             case MpvEventIds.PlaybackRestart:
                 if (_seekRequestTs != 0)
                 {
-                    _decoderFallbackNotice.Interrupt();
+                    InterruptDecoderFallback();
                 }
 
                 LogSeekLatency();
@@ -1327,6 +1330,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
     }
 
+    private void InterruptDecoderFallback()
+    {
+        _decoderFallbackNotice.Interrupt();
+        Interlocked.Increment(ref _fallbackDeliveryEpoch);
+    }
+
     private void CheckDecoderFallbackConfirmation()
     {
         if (!_decoderFallbackNotice.HasPendingConfirmation || _mpv == nint.Zero
@@ -1341,7 +1350,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private void ReportDecoderFallback(string? current)
     {
-        if (Observer is not IDecoderFallbackObserver || _mpv == nint.Zero)
+        if (_sync is null || Observer is not IDecoderFallbackObserver || _mpv == nint.Zero)
         {
             return;
         }
@@ -1370,15 +1379,43 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             return;
         }
 
-        Raise(o =>
+        var attempt = _decoderFallbackNotice.PendingAttempt;
+        var epoch = Interlocked.Read(ref _fallbackDeliveryEpoch);
+        var completed = 0;
+        bool IsCurrent() => epoch == Interlocked.Read(ref _fallbackDeliveryEpoch)
+            && DecoderFallbackNotice.CanDeliver(generation, Interlocked.Read(ref _loadGeneration),
+                _disposed, GetState() == PlaybackState.Playing);
+
+        void Complete(bool displayed)
         {
-            if (o is IDecoderFallbackObserver listener
-                && DecoderFallbackNotice.CanDeliver(generation, Interlocked.Read(ref _loadGeneration), _disposed,
-                    GetState() == PlaybackState.Playing))
+            if (Interlocked.Exchange(ref completed, 1) != 0 || _disposed) return;
+            try { Post(() => _decoderFallbackNotice.CompleteDelivery(generation, attempt, displayed)); }
+            catch (ObjectDisposedException) { /* Engine shutdown; no further delivery is possible. */ }
+        }
+
+        try
+        {
+            _sync.Post(_ =>
             {
-                listener.OnDecoderFallback();
-            }
-        });
+                if (Observer is not IDecoderFallbackObserver listener || !IsCurrent())
+                {
+                    Complete(false);
+                    return;
+                }
+
+                try { listener.OnDecoderFallback(IsCurrent, Complete); }
+                catch (Exception ex)
+                {
+                    Complete(false);
+                    _logger.Log("warn", "observer_exception", $"{ex.GetType().Name}: {ex.Message}");
+                }
+            }, null);
+        }
+        catch (InvalidOperationException)
+        {
+            // The captured UI context can reject a post during shutdown.
+            Complete(false);
+        }
     }
 
     private void SetState(PlaybackState state)
@@ -1393,7 +1430,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             _state = state;
         }
 
-        if (state != PlaybackState.Playing) _decoderFallbackNotice.Interrupt();
+        if (state != PlaybackState.Playing) InterruptDecoderFallback();
         _logger.State(state.ToString());
         Raise(o => o.OnStateChanged(state));
         if (_mpv != nint.Zero)
