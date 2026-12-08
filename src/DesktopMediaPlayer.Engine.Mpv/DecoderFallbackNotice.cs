@@ -8,9 +8,12 @@ internal sealed class DecoderFallbackNotice
     private int? _track;
     private bool _sawHardware;
     private bool _notified;
+    private bool _retry;
+    private long _nextAttempt;
+    internal long PendingAttempt { get; private set; }
     private (long Tick, double Position)? _candidate;
 
-    internal bool HasPendingConfirmation => _candidate.HasValue;
+    internal bool HasPendingConfirmation => _candidate.HasValue || _retry;
 
     internal void Interrupt() => _candidate = null;
 
@@ -22,19 +25,29 @@ internal sealed class DecoderFallbackNotice
         {
             _generation = generation;
             _track = null;
-            _sawHardware = _notified = false;
+            _sawHardware = _notified = _retry = false;
+            PendingAttempt = 0;
             Interrupt();
         }
 
-        if (_notified) return false;
+        if (_notified || PendingAttempt != 0) return false;
+        // Missing metadata can be transient during decoder reconfiguration.
+        if (videoTrack is not > 0)
+        {
+            // Keep polling when the transition was observed before track metadata recovered.
+            _retry |= _sawHardware && string.Equals(decoder?.Trim(), "no", StringComparison.OrdinalIgnoreCase);
+            Interrupt();
+            return false;
+        }
+
         if (_track != videoTrack)
         {
             _track = videoTrack;
-            _sawHardware = false;
+            _sawHardware = _retry = false;
             Interrupt();
         }
 
-        if (videoTrack is not > 0 || !stable)
+        if (!stable)
         {
             Interrupt();
             return false;
@@ -45,6 +58,7 @@ internal sealed class DecoderFallbackNotice
             string.Equals(value, "d3d11va-copy", StringComparison.OrdinalIgnoreCase))
         {
             _sawHardware = true;
+            _retry = false;
             Interrupt();
             return false;
         }
@@ -74,7 +88,17 @@ internal sealed class DecoderFallbackNotice
 
         if (elapsed < ConfirmationMs || progress < 0.1) return false;
         Interrupt();
-        return _notified = true;
+        _retry = false;
+        PendingAttempt = ++_nextAttempt;
+        return true;
+    }
+
+    internal void CompleteDelivery(long generation, long attempt, bool displayed)
+    {
+        if (_generation != generation || PendingAttempt == 0 || PendingAttempt != attempt) return;
+        PendingAttempt = 0;
+        _notified = displayed;
+        _retry = !displayed;
     }
 
     internal static bool CanDeliver(long sampled, long current, bool disposed, bool playing)
