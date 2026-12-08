@@ -76,7 +76,7 @@ r1 변경(2026-12-08 11:0x KST 총괄 판정 반영): 서브PC 사본 채택(§1
   - 라이브러리: avcodec 61.19.101, avformat 61.7.100, avutil 59.39.100, avfilter 10.4.100, swresample 5.3.100, swscale 8.3.100. `libmpv` = `v0.40.0`.
   - 출처 zip `source_zip_sha256` = `f3c7cc6b…8ff14`, DLL 7개 SHA(`dll_sha256`: avcodec-61, avfilter-10, avformat-61, avutil-59, swresample-5, swscale-8, libmpv-2), `libmpv_sha256` = libmpv-2.dll SHA.
   - 경로는 넣지 않는다. `source_zip`은 파일명·상대 위치만 적는다. 기대값 파일에 드라이브 절대 경로나 사용자 폴더 경로가 있으면 기대값 오류로 처리한다.
-- 비교: `ki027_aggregate.py`는 기본으로 이 파일을 읽고(`--ffmpeg-baseline-expected <파일>`로 바꿀 수 있음) run/results manifest의 `ffmpeg_baseline`과 **객체 전체**를 비교한다(정렬 JSON 문자열).
+- 비교(r5 원문, **r7에서 §5d로 대체**): `ki027_aggregate.py`는 기본으로 이 파일을 읽고(`--ffmpeg-baseline-expected <파일>`로 바꿀 수 있음) run/results manifest의 `ffmpeg_baseline`과 **객체 전체**를 비교한다(정렬 JSON 문자열). r7부터는 관측 가능한 필드만 비교한다(§5d).
   - 기대값과 같음 → OK(병합 대상).
   - manifest 없음·필드 없음·형식 오류 → `FFMPEG_BASELINE_UNKNOWN` → 병합 안 함, BLOCKED.
   - 기대값과 다름(키 하나라도 다름, 키 빠짐, r1 최소 형식) → `FFMPEG_BASELINE_MISMATCH` → 병합 안 함, BLOCKED.
@@ -84,11 +84,37 @@ r1 변경(2026-12-08 11:0x KST 총괄 판정 반영): 서브PC 사본 채택(§1
   - 기대값 파일이 없거나 필수 키가 빠지면 `FFMPEG_BASELINE_EXPECTED_FILE_ERROR` → BLOCKED(fail-closed).
   - 기존 `--ffmpeg-baseline <id>`(id만 비교)를 함께 주고 그 id가 기대값 파일의 `id`와 다르면 `FFMPEG_BASELINE_CLI_ID_DIFFERS_FROM_EXPECTED` → BLOCKED.
 - record_env 대응: repo 안에는 서브PC `record_env.ps1` 대응 스크립트가 없다(서브PC 원본은 계정 경로 때문에 repo 제외, 그대로 둠). 그래서 박스 쪽 대응으로 `baseline/ki027_manifest_baseline.py`를 둔다.
-  - `build --results <results>`: 기대값으로 `<results>/KI027-MANIFEST.json`(schema `ki027-manifest/1`)을 만든다. 이미 있으면 덮어쓰지 않고 rc=3.
+  - ~~`build --results <results>`: 기대값으로 manifest를 만든다~~ → **r7에서 폐지**(기대값 입력 build는 순환이라 총괄 기각). build는 `--observed`만 받는다(§5d).
   - `check --results <results> [--manifest <파일>…]`: results/run/추가 manifest를 기대값과 비교. 0 OK / 3 BLOCKED(UNKNOWN·MISMATCH·CONFLICT) / 2 기대값 오류.
-  - 영향 기록(r5): 외부 교차검증용 manifest `tests/fixtures/p0-crossval-manifest.json`은 r1 최소 형식(id·avcodec·avformat·avutil·libmpv_sha256·native_lock_sha256=null)이라 기대값 전체 비교에서는 `FFMPEG_BASELINE_MISMATCH`로 BLOCKED가 된다. 실 P0 로그는 원래 manifest가 없어 UNKNOWN → 병합 안 됨이었고, 이 외부 manifest는 교차검증 전용이었다(§6a). 따라서 새 P0 측정에서는 record_env 대응 단계에서 기대값과 같은 전체 형식 manifest를 만들어야 한다.
-- 서브PC에서 manifest를 만드는 절차(record_env 확장 또는 deploy 단계)는 이 커밋 범위 밖이며 여전히 후속이다.
+  - 영향 기록(r5): 외부 교차검증용 manifest `tests/fixtures/p0-crossval-manifest.json`은 r1 최소 형식(id·avcodec·avformat·avutil·libmpv_sha256·native_lock_sha256=null)이라 기대값 전체 비교에서는 `FFMPEG_BASELINE_MISMATCH`로 BLOCKED가 된다. 실 P0 로그는 원래 manifest가 없어 UNKNOWN → 병합 안 됨이었고, 이 외부 manifest는 교차검증 전용이었다(§6a). 따라서 새 P0 측정에서는 관측 manifest(§5d)를 써야 한다. 관측 manifest가 아니면(`source`가 `observed`가 아님) FAIL이다.
+- 서브PC에서 manifest를 만드는 절차: r7에서 §5d의 관측 방식(ps1 관측 → py build)으로 정한다.
 - fixture: `tests/fixture_ki027.py` E1~E15(총 EXPECTED_TOTAL 79 → 94). 변이: `tests/mutations.sh` 33 → 41.
+
+## 5d. 관측 baseline → manifest (r7, 총괄 11:57 KST, 수석 설계: 방법 1 + 방법 2)
+- 배경: §8a는 record_env manifest를 새 P0의 선행 조건으로 둔다. 서브PC 절차가 없어 P0 재실행 준비가 멈췄다(증거 `/workspace/evidence/ki027/p0-rerun-20261208/P0-RERUN-STOP-20261208.md`). 기대값으로 manifest를 만드는 방식(r5 `build`)은 순환이라 총괄이 기각했다.
+- **관측값 원칙**: manifest의 `ffmpeg_baseline`은 서브PC에서 실제로 읽은 파일(zip 1개, DLL 7개)의 관측값으로만 만든다. 파일에서 직접 관측할 수 없는 값(`ffmpeg_git_commit`, `release_basis`, `build`, `facts_sha256`)은 `"not_observed"`로 적고 관측값이라고 주장하지 않는다. 기대값과의 비교는 **관측 가능한 필드에만** 한다(`id`, `ffmpeg_version`, av* 6개, `libmpv`, `source_zip`, `source_zip_sha256`, `dll_sha256.*`, `libmpv_sha256`).
+  - `id`·`ffmpeg_version`은 6개 FFmpeg DLL의 VersionInfo `ProductVersion`이 모두 같을 때 그 값(서브PC 사전점검에서 `n7.1.1` 확인). 다르면 `not_observed`.
+  - av* 6개·`libmpv`는 각 DLL의 `FileVersion`.
+- (1) `baseline/ki027_observe_baseline.ps1`(방법 1, 서브PC 실행): PS 5.1과 7 대상. `-Root <KI-027을 담은 폴더>`(또는 환경변수 `KI027_ROOT`)와 `-OutFile <observed JSON>`을 받는다. 기본 경로·계정 경로 없음. 고정된 이름 목록(zip `KI-027\B\…DIAG-0dd719d.zip`, `KI-027\B\x\native\win-x64\` 아래 DLL 7개)을 찾아 Get-FileHash SHA256과 VersionInfo(FileVersion·ProductVersion·FileDescription·OriginalFilename)를 읽는다. 기대값 파일은 읽지 않는다.
+  - 출력 observed JSON: `schema=ki027-observed-baseline/1`, `observed_at`, `host_sha256`(호스트명 SHA-256, 원문 호스트명 없음), `source="observed"`, `files[]`(`role`, `name`, `rel_path`(Root 기준 상대), `sha256`, `versioninfo`).
+  - rc: 0 작성 / 2 사용법 오류·출력 파일 이미 있음(덮어쓰지 않음) / 3 필요한 파일 없음(쓰지 않음).
+- (2) `baseline/ki027_manifest_baseline.py build --observed <observed.json> --results <results>`(방법 2, 박스 또는 서브PC): observed JSON만 입력으로 `<results>/KI027-MANIFEST.json`(schema `ki027-manifest/1`, `ffmpeg_baseline.source="observed"`)을 만든다.
+  - rc=2 거부: `--observed` 없음, observed가 기대값 파일과 같은 경로 또는 같은 내용, `ffmpeg_baseline` 키가 있는 입력(기대값/manifest 형식), `source` ≠ `observed`, schema 불일치, 필드 누락(`observed_at`·`host_sha256`·`files`, 파일 항목 필드, VersionInfo 4개), zip 1개가 아님, DLL 누락·중복·예상 밖 DLL, SHA 형식 오류, rel_path가 절대 경로·사용자 경로.
+  - rc=3: manifest가 이미 있음(덮어쓰지 않음), 또는 만든 manifest가 기대값과 MISMATCH/FAIL.
+  - rc=0: 만들고 기대값과 비교해 OK.
+  - `check` 모드는 그대로(관측 가능한 필드 비교).
+- (3) 집계기 `ki027_aggregate.py`: run/results manifest의 `ffmpeg_baseline`을 기대값과 관측 가능한 필드로 비교한다.
+  - 모두 같고 `source=observed` → OK(병합).
+  - 관측 가능한 값이 기대값과 다름 → `FFMPEG_BASELINE_MISMATCH` → BLOCKED.
+  - 관측 가능한 값이 빠졌거나 `not_observed`이거나 manifest의 `source`가 `observed`가 아님 → `FAIL:OBSERVED_FIELD_MISSING` → 매트릭스 `FAIL`(`FAIL_REASONS`). BLOCKED가 있으면 BLOCKED가 우선.
+  - manifest 없음 → UNKNOWN → BLOCKED(기존과 같음).
+- 서브PC 실행 절차(P0 전):
+  1. 서브PC: `powershell -File <harness>\baseline\ki027_observe_baseline.ps1 -Root <dmp-test> -OutFile <evidence>\observed-baseline.json` (경로는 매개변수. 계정 경로는 `<사용자>`로 표기).
+  2. observed JSON을 박스로 복사하고 SHA를 기록.
+  3. `python3 baseline/ki027_manifest_baseline.py build --observed <observed-baseline.json> --results <results>` → `<results>/KI027-MANIFEST.json`.
+  4. 측정 뒤 `ki027_aggregate.py <results> …`가 이 manifest를 기대값과 비교.
+  - 서브PC `record_env.ps1` 원본은 고치지 않는다.
+- fixture: `tests/fixture_ki027.py` O1~O19(총 EXPECTED_TOTAL → 115). ps1은 박스에 pwsh가 없어 **pwsh 미실행**, 정적 검사만(`tests/ps1_static_check.txt`).
 
 ## 5a. CROSSCHECK (총괄 조건부 승인 2026-12-08 11:0x · 표시 전용 · PROPOSED)
 - diag_summary 창(엔진 L1205–1240: 첫 프레임에서 기준 초기화, 첫 periodic 표본에서 기준 설정, 10 s 이상마다 `(cur−prev)/wall`) 중 [t0+10, t0+40]에 완전히 포함된 창만 사용.
@@ -117,6 +143,7 @@ r1 변경(2026-12-08 11:0x KST 총괄 판정 반영): 서브PC 사본 채택(§1
 ## 8a. 기록 사항 (총괄 판정 2026-12-08 11:1x KST)
 - U-21(record_env 등의 Root 하드코딩 매개변수화): 별도 Atomic으로 승인됐으나 **KI-027 측정 뒤로 둔다**.
 - `record_env`의 `ffmpeg_baseline` 후속 작업(manifest 생성·기록, 별도 커밋·검수): **새 P0의 선행 조건**이다. 이것이 없으면 새 P0의 실행은 UNKNOWN으로 병합되지 않는다(§5b).
+  - r7 갱신: 이 선행 조건은 §5d의 관측 방식으로 채운다(서브PC `ki027_observe_baseline.ps1` → observed JSON → `ki027_manifest_baseline.py build --observed`). 기대값으로 manifest를 만드는 방식은 순환이라 쓰지 않는다. record_env.ps1 원본은 고치지 않는다. 서브PC PS 5.1에서의 ps1 실행은 NOT TESTED.
 - 원격 재현(E3): 주장하지 않는다. 이 하네스 repo는 로컬 전용이며 원격에 harness 브랜치가 없다.
 - 커밋 작성자: 총괄 1회 추가 예외(11:16)로 8개 커밋의 author/committer를 총괄이 지정한 GitHub noreply 주소(형식 `288264851+<계정>@users.noreply.github.com`)로 재작성(env-filter만, 트리 동일). 스캔은 이 주소 하나만 허용 커밋 이메일로 본다(`tests/sensitive_scan.sh`).
 

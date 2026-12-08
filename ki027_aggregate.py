@@ -321,8 +321,14 @@ def load_baseline(path):
         return 'UNKNOWN', None, 'UNPARSEABLE'
     if not isinstance(b, dict):
         return 'UNKNOWN', None, 'MISSING_FIELD'
+    if str(b.get('id')).strip().upper() == 'UNKNOWN':
+        return 'UNKNOWN', b, 'MALFORMED'
+    if b.get('source') == 'observed':
+        # r7: an observed manifest with missing/not_observed values stays "known" so that the expected
+        # comparison reports FAIL:OBSERVED_FIELD_MISSING (not UNKNOWN)
+        return json.dumps(b, sort_keys=True, ensure_ascii=False), b, 'OK'
     if not str(b.get('id') or '').strip() or not str(b.get('avcodec') or '').strip() \
-            or not HEX64.match(str(b.get('libmpv_sha256') or '').lower()) or str(b.get('id')).strip().upper() == 'UNKNOWN':
+            or not HEX64.match(str(b.get('libmpv_sha256') or '').lower()):
         return 'UNKNOWN', b, 'MALFORMED'
     return json.dumps(b, sort_keys=True, ensure_ascii=False), b, 'OK'
 
@@ -355,10 +361,11 @@ def group_condition(rs, expected_id, expected_obj=None):
             continue
         if k in ('UNKNOWN', 'CONFLICT'):
             excluded.append((r['run_dir'], 'FFMPEG_BASELINE_UNKNOWN')); continue
-        if expected_obj is not None and FFB.canon(r.get('ffmpeg_baseline') or {}) != FFB.canon(expected_obj):
-            excluded.append((r['run_dir'], 'FFMPEG_BASELINE_MISMATCH')); continue
+        if expected_obj is not None and FFB.compare_observed(expected_obj, r.get('ffmpeg_baseline'))[0] != 'OK':
+            _v = FFB.compare_observed(expected_obj, r.get('ffmpeg_baseline'))[0]
+            excluded.append((r['run_dir'], 'FFMPEG_BASELINE_MISMATCH' if _v == 'MISMATCH' else 'FAIL:OBSERVED_FIELD_MISSING')); continue
         if expected_obj is None and expected_id is not None and (r.get('ffmpeg_baseline') or {}).get('id') != expected_id:
-            excluded.append((r['run_dir'], 'FFMPEG_BASELINE_MISMATCH')); continue
+            excluded.append((r['run_dir'], 'FFMPEG_BASELINE_MISMATCH_LEGACY_ID')); continue
         merged.append(r); keys.add(k)
     if len(keys) > 1 or len(known_keys([r for r in rs if r['status'] == 'VALID'])) > 1:
         out = {'N': len(merged), 'M': None, 'verdict': 'INCONCLUSIVE:MIXED_FFMPEG_BASELINE',
@@ -382,6 +389,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     env_invalid = a.power.upper() != 'AC'
     blocked = []
+    failed = []
     exp_path = a.ffmpeg_baseline_expected or FFB.DEFAULT_EXPECTED
     try:
         expected_obj = FFB.load_expected(exp_path)
@@ -415,8 +423,12 @@ def main(argv=None):
         blocked.append('FFMPEG_BASELINE_UNKNOWN(%d)' % n_unknown)
     if len(known_keys(all_runs)) > 1:  # mixed judged on all known run baselines, before expected-match exclusion (r5)
         blocked.append('FFMPEG_BASELINE_MIXED')
-    if expected_obj is not None and any(r['ffmpeg_baseline_key'] not in ('UNKNOWN', 'CONFLICT') and FFB.canon(r.get('ffmpeg_baseline') or {}) != FFB.canon(expected_obj) for r in all_runs):
+    obs_verdicts = [FFB.compare_observed(expected_obj, r.get('ffmpeg_baseline')) for r in all_runs
+                    if expected_obj is not None and r['ffmpeg_baseline_key'] not in ('UNKNOWN', 'CONFLICT')]
+    if any(v == 'MISMATCH' for v, _ in obs_verdicts):
         blocked.append('FFMPEG_BASELINE_MISMATCH')
+    if any(v == 'FAIL_MISSING' for v, _ in obs_verdicts):
+        failed.append('FAIL:OBSERVED_FIELD_MISSING')
     if expected_obj is not None and a.ffmpeg_baseline is not None and a.ffmpeg_baseline != expected_obj.get('id'):
         blocked.append('FFMPEG_BASELINE_CLI_ID_DIFFERS_FROM_EXPECTED')
     if a.ffmpeg_baseline is not None and expected_obj is None and any((r.get('ffmpeg_baseline') or {}).get('id') not in (None, a.ffmpeg_baseline) for r in all_runs):
@@ -431,7 +443,7 @@ def main(argv=None):
     if pre:
         verdict = 'REFUSED_PRE'                      # mirrors ki027_matrix.ps1 L41-49 (non-PASS file / missing pre -> Refuse)
     else:
-        verdict = 'BLOCKED' if blocked else 'COMPLETE'
+        verdict = 'BLOCKED' if blocked else ('FAIL' if failed else 'COMPLETE')
     out = {'tool': 'ki027_aggregate.py rebuild r1', 'ffmpeg_baseline_expected': a.ffmpeg_baseline,
            'ffmpeg_baseline_expected_file': exp_path, 'ffmpeg_baseline_expected_obj': expected_obj,
            'results_manifest_source': res_src, 'results_manifest_path': a.manifest if res_src not in ('ABSENT', 'AMBIGUOUS') and not os.path.isfile(in_res) else (in_res if os.path.isfile(in_res) else None),
@@ -439,7 +451,7 @@ def main(argv=None):
            'H1': 'NOT_JUDGED', 'H2': 'NOT_TESTED(XADAPTER, B4)' if xadapter else 'NOT_JUDGED', 'H3': 'NOT_JUDGED',
            'H_rule': 'RECONSTRUCTION PENDING (SoT text unrecovered); never auto-judged in r0',
            'KI034_MATRIX_VERDICT': k34, 'KI034_REASONS': k34r,
-           'MATRIX_VERDICT': verdict, 'BLOCKED_REASONS': blocked, 'conditions': conds, 'runs': runs}
+           'MATRIX_VERDICT': verdict, 'BLOCKED_REASONS': blocked, 'FAIL_REASONS': failed, 'conditions': conds, 'runs': runs}
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, 'KI027-RESULTS.json'), 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, indent=1, sort_keys=True, default=str)

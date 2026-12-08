@@ -1,0 +1,17 @@
+PASS PS1_STATIC_balanced_braces
+PASS PS1_STATIC_balanced_parens
+PASS PS1_STATIC_no_pwsh7_ternary
+PASS PS1_STATIC_no_null_coalescing
+PASS PS1_STATIC_no_pwsh7_chain
+PASS PS1_STATIC_no_default_or_user_path
+PASS PS1_STATIC_no_expected_file_read
+PASS PS1_STATIC_params_Root_OutFile
+PASS PS1_STATIC_sha256_get_filehash
+PASS PS1_STATIC_versioninfo_4_fields
+PASS PS1_STATIC_host_hashed
+PASS PS1_STATIC_source_observed
+PASS PS1_STATIC_missing_rc3
+PASS PS1_STATIC_no_overwrite
+PASS PS1_STATIC_utf8_nobom
+PASS PS1_STATIC_seven_dlls_and_zip
+PS1_STATIC_TOTAL=16 PASS=16  (pwsh not available on box: static check only)

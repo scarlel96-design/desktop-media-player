@@ -26,7 +26,7 @@ def mkrun(root, name, lines):
     d = os.path.join(root, name, 'data'); os.makedirs(d, exist_ok=True)
     open(os.path.join(d, 'spike.log'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     return os.path.join(root, name)
-EXPECTED_TOTAL = 94  # fixed count of check() calls; a dropped case fails the run
+EXPECTED_TOTAL = 115  # fixed count of check() calls; a dropped case fails the run
 R = []; FAIL = []
 def check(name, cond):
     R.append(name)
@@ -140,10 +140,24 @@ s = A.summarize([V(0.2), {'status': 'INVALID:X'}]); check('S_N1_inconclusive', s
 s = A.summarize([V(0.2), V(0.3), V(1.01)]); check('S_close_needs_all3', s['all_valid_le_1.0'] is False)
 
 # --- matrix / KI-034 / env ---
+def mut_bl(path, val):
+    b = copy.deepcopy(BL); d = b
+    for k in path[:-1]:
+        d = d[k]
+    if val is None:
+        d.pop(path[-1], None)
+    else:
+        d[path[-1]] = val
+    return b
+
 BL_LEGACY = {'id': 'n7.1.1', 'avcodec': '61.19.101', 'libmpv_sha256': 'ef8cbb703f38a4198c5c313c34a0c5a34c834e62886826f30d15b8dfb10748f6'}
 import copy, shutil, atexit
 EXPECTED_PATH = os.path.join(os.path.dirname(HERE), 'baseline', 'ffmpeg-baseline-expected.json')
-BL = json.load(open(EXPECTED_PATH, encoding='utf-8'))['ffmpeg_baseline']  # r5: fixtures use the repo expected baseline (whole object)
+BL_EXP = json.load(open(EXPECTED_PATH, encoding='utf-8'))['ffmpeg_baseline']  # expected values (comparison target only)
+BL = copy.deepcopy(BL_EXP)  # r7: manifests under test are OBSERVED manifests (source=observed)
+BL['source'] = 'observed'
+for _k in ('release_basis', 'ffmpeg_git_commit', 'build', 'facts_sha256'):
+    BL[_k] = 'not_observed'
 BL9 = {'id': 'n9.1', 'avcodec': '62.0.0', 'libmpv_sha256': '1' * 64}
 def matrix(pre=True, post=True, exit3=False, rm_row=False, orphan=False, fail=False, extra1=False, res_bl=BL, run_bl=None, ext_manifest=None, expect=None, exp_file=None, power='AC', disp='Intel', gpu='NVIDIA GeForce RTX 3050 Laptop GPU'):
     tmp = tempfile.mkdtemp(); res = os.path.join(tmp, 'results'); os.makedirs(os.path.join(res, 'attempt_logs'))
@@ -202,7 +216,7 @@ check('F5_malformed_is_unknown', 'FFMPEG_BASELINE_UNKNOWN(3)' in o['BLOCKED_REAS
 o = matrix(res_bl={'id': 'UNKNOWN', 'avcodec': '61', 'libmpv_sha256': '0' * 64})
 check('F6_literal_UNKNOWN_is_unknown', 'FFMPEG_BASELINE_UNKNOWN(3)' in o['BLOCKED_REASONS'])
 # r5: expected = repo file -> full object; a minimal legacy-shaped manifest no longer equals it
-o = matrix(res_bl=BL_LEGACY, expect='n9.1'); c = o['conditions']['K0-CTL1080P60_B']
+o = matrix(res_bl=mut_bl(['avcodec'], '61.19.999'), expect='n9.1'); c = o['conditions']['K0-CTL1080P60_B']
 check('F7_expected_mismatch_excluded', c['N'] == 0 and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
 o = matrix(expect='n7.1.1')
 check('F8_expected_match_complete', o['MATRIX_VERDICT'] == 'COMPLETE' and o['conditions']['K0-CTL1080P60_B']['N'] == 3)
@@ -213,28 +227,20 @@ check('F10_two_results_manifests_ambiguous', 'MANIFEST_SOURCE_AMBIGUOUS' in o['B
 o = matrix(run_bl={1: 'RAW'})
 check('F11_run_manifest_without_field_unknown', o['conditions']['K0-CTL1080P60_B']['N'] == 2 and 'FFMPEG_BASELINE_UNKNOWN(1)' in o['BLOCKED_REASONS'])
 
+
 # --- r5: expected ffmpeg_baseline (baseline/ffmpeg-baseline-expected.json) ---
-def mut_bl(path, val):
-    b = copy.deepcopy(BL); d = b
-    for k in path[:-1]:
-        d = d[k]
-    if val is None:
-        d.pop(path[-1], None)
-    else:
-        d[path[-1]] = val
-    return b
 o = matrix(); c = o['conditions']['K0-CTL1080P60_B']
-check('E1_expected_full_match_ok', o['MATRIX_VERDICT'] == 'COMPLETE' and c['N'] == 3 and 'FFMPEG_BASELINE_MISMATCH' not in o['BLOCKED_REASONS'] and o['ffmpeg_baseline_expected_obj'] == BL)
+check('E1_expected_full_match_ok', o['MATRIX_VERDICT'] == 'COMPLETE' and c['N'] == 3 and 'FFMPEG_BASELINE_MISMATCH' not in o['BLOCKED_REASONS'] and o['ffmpeg_baseline_expected_obj'] == BL_EXP)
 o = matrix(res_bl=mut_bl(['dll_sha256', 'avcodec-61.dll'], '0' * 64)); c = o['conditions']['K0-CTL1080P60_B']
 check('E2_one_dll_sha_wrong_mismatch_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and c['N'] == 0 and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
 o = matrix(res_bl=mut_bl(['avfilter'], '10.4.99')); c = o['conditions']['K0-CTL1080P60_B']
 check('E3_one_lib_version_wrong_mismatch_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and c['N'] == 0 and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
 o = matrix(res_bl=BL_LEGACY); c = o['conditions']['K0-CTL1080P60_B']
-check('E4_partial_legacy_shape_not_full_match', o['MATRIX_VERDICT'] == 'BLOCKED' and c['N'] == 0 and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
+check('E4_legacy_shape_without_source_is_FAIL_observed_missing', o['MATRIX_VERDICT'] == 'FAIL' and c['N'] == 0 and 'FAIL:OBSERVED_FIELD_MISSING' in o['FAIL_REASONS'])
 o = matrix(res_bl=None, run_bl={1: BL9, 2: BL9, 3: mut_bl(['swscale'], '8.3.99')})
 check('E5_all_differ_two_known_is_mixed_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and 'FFMPEG_BASELINE_MIXED' in o['BLOCKED_REASONS'] and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
 o = matrix(res_bl=mut_bl(['source_zip_sha256'], None))
-check('E6_missing_key_in_manifest_mismatch_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
+check('E6_missing_observable_key_in_manifest_FAIL', o['MATRIX_VERDICT'] == 'FAIL' and 'FAIL:OBSERVED_FIELD_MISSING' in o['FAIL_REASONS'])
 o = matrix(res_bl=None); c = o['conditions']['K0-CTL1080P60_B']
 check('E7_no_manifest_unknown_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and c['N'] == 0 and any(r.startswith('FFMPEG_BASELINE_UNKNOWN') for r in o['BLOCKED_REASONS']))
 o = matrix(expect='n9.1')
@@ -250,17 +256,40 @@ def ffb(mode, *a):
     with contextlib.redirect_stdout(buf):
         rc = FFB.main([mode] + list(a))
     return rc, buf.getvalue().strip()
+OBS_DLLS = {'avcodec-61.dll': '61.19.101', 'avfilter-10.dll': '10.4.100', 'avformat-61.dll': '61.7.100',
+            'avutil-59.dll': '59.39.100', 'swresample-5.dll': '5.3.100', 'swscale-8.dll': '8.3.100', 'libmpv-2.dll': 'v0.40.0'}
+def observed_doc(sha_over=None, ver_over=None, drop=None, source='observed'):
+    """Synthetic observed JSON in the shape written by baseline/ki027_observe_baseline.ps1 (values = expected facts)."""
+    files = [{'role': 'zip', 'name': 'dmp.zip', 'rel_path': BL_EXP['source_zip'], 'sha256': BL_EXP['source_zip_sha256'], 'versioninfo': None}]
+    for d, v in OBS_DLLS.items():
+        if drop == d:
+            continue
+        pv = 'v0.40.0' if d == 'libmpv-2.dll' else 'n7.1.1'
+        files.append({'role': 'dll', 'name': d, 'rel_path': 'KI-027\\B\\x\\native\\win-x64\\' + d,
+                      'sha256': (sha_over or {}).get(d, BL_EXP['dll_sha256'][d]),
+                      'versioninfo': {'FileVersion': (ver_over or {}).get(d, v), 'ProductVersion': pv,
+                                      'FileDescription': 'x', 'OriginalFilename': d}})
+    return {'schema': 'ki027-observed-baseline/1', 'observed_at': '2026-12-08T12:00:00+09:00', 'host_sha256': 'a' * 64,
+            'source': source, 'files': files}
+def write_obs(t, name, doc):
+    p = os.path.join(t, name); json.dump(doc, open(p, 'w')); return p
+
 _t = tempfile.mkdtemp(); _r = os.path.join(_t, 'results'); os.makedirs(_r)
+_obs = write_obs(_t, 'observed.json', observed_doc())
 rc, out = ffb('build', '--results', _r)
-check('E10_build_then_check_ok', rc == 0 and 'VERDICT=OK' in out and json.load(open(os.path.join(_r, 'KI027-MANIFEST.json')))['ffmpeg_baseline'] == BL)
-rc, out = ffb('build', '--results', _r)
+check('E10_build_without_observed_rejected_rc2', rc == 2 and 'OBSERVED_NOT_GIVEN' in out and not os.path.exists(os.path.join(_r, 'KI027-MANIFEST.json')))
+rc, out = ffb('build', '--results', _r, '--observed', EXPECTED_PATH)
+check('E10b_build_with_expected_file_as_input_rejected_rc2', rc == 2 and 'EXPECTED_FILE' in out)
+rc, out = ffb('build', '--results', _r, '--observed', _obs)
+check('E10c_build_from_observed_ok', rc == 0 and 'COMPARE=OK' in out and json.load(open(os.path.join(_r, 'KI027-MANIFEST.json')))['ffmpeg_baseline']['source'] == 'observed')
+rc, out = ffb('build', '--results', _r, '--observed', _obs)
 check('E11_build_no_overwrite', rc == 3 and 'no overwrite' in out)
 json.dump({'ffmpeg_baseline': mut_bl(['dll_sha256', 'libmpv-2.dll'], 'f' * 64)}, open(os.path.join(_r, 'm2.json'), 'w'))
 rc, out = ffb('check', '--results', _r, '--manifest', os.path.join(_r, 'm2.json'))
-check('E12_check_conflict_and_mismatch_blocked', rc == 3 and 'FFMPEG_BASELINE_CONFLICT' in out and 'MISMATCH(arg0:dll_sha256)' in out)
+check('E12_check_conflict_and_mismatch_blocked', rc == 3 and 'FFMPEG_BASELINE_CONFLICT' in out and 'MISMATCH' in out)
 rc, out = ffb('check', '--manifest', os.path.join(_t, 'absent.json'))
 check('E13_check_absent_unknown_blocked', rc == 3 and 'FFMPEG_BASELINE_UNKNOWN' in out)
-_bad = os.path.join(_t, 'bad-expected.json'); _be = copy.deepcopy(BL); _be['source_zip'] = 'C:' + chr(92) + 'Users' + chr(92) + '<x>' + chr(92) + 'z.zip'
+_bad = os.path.join(_t, 'bad-expected.json'); _be = copy.deepcopy(BL_EXP); _be['source_zip'] = 'C:' + chr(92) + 'Users' + chr(92) + '<x>' + chr(92) + 'z.zip'
 json.dump({'ffmpeg_baseline': _be}, open(_bad, 'w'))
 rc, out = ffb('check', '--expected', _bad, '--results', _r)
 check('E14_expected_with_drive_path_rejected', rc == 2 and 'EXPECTED_FILE_ERROR' in out)
@@ -268,6 +297,68 @@ _inc = os.path.join(_t, 'inc-expected.json'); json.dump({'ffmpeg_baseline': mut_
 rc, out = ffb('check', '--expected', _inc, '--results', _r)
 check('E15_expected_missing_required_key_rejected', rc == 2)
 shutil.rmtree(_t)
+
+# --- r7: observed baseline (ps1 observed JSON -> py build -> aggregator) ---
+def build_obs(doc=None, raw=None, name='observed.json'):
+    t = tempfile.mkdtemp(); r = os.path.join(t, 'results'); os.makedirs(r)
+    if raw is not None:
+        p = os.path.join(t, name); open(p, 'wb').write(raw)
+    else:
+        p = write_obs(t, name, doc)
+    rc, out = ffb('build', '--results', r, '--observed', p)
+    mp = os.path.join(r, 'KI027-MANIFEST.json')
+    man = json.load(open(mp)) if os.path.exists(mp) else None
+    shutil.rmtree(t); return rc, out, man
+rc, out, man = build_obs(observed_doc())
+ob = man['ffmpeg_baseline']
+check('O1_observed_build_ok_and_derived_versions', rc == 0 and ob['avcodec'] == '61.19.101' and ob['libmpv'] == 'v0.40.0' and ob['ffmpeg_version'] == 'n7.1.1' and ob['id'] == 'n7.1.1')
+check('O2_non_observable_fields_marked_not_observed', all(ob[k] == 'not_observed' for k in ('ffmpeg_git_commit', 'release_basis', 'build', 'facts_sha256')) and man['observed']['host_sha256'] == 'a' * 64)
+o = matrix(res_bl=ob); c = o['conditions']['K0-CTL1080P60_B']
+check('O3_aggregator_observed_match_complete', o['MATRIX_VERDICT'] == 'COMPLETE' and c['N'] == 3)
+rc, out, man = build_obs(observed_doc(sha_over={'avcodec-61.dll': '0' * 64}))
+check('O4_build_sha_one_diff_mismatch', rc == 3 and 'MISMATCH' in out and 'dll_sha256.avcodec-61.dll' in out)
+o = matrix(res_bl=man['ffmpeg_baseline']); c = o['conditions']['K0-CTL1080P60_B']
+check('O5_aggregator_sha_one_diff_mismatch_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and c['N'] == 0 and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
+rc, out, man = build_obs(observed_doc(ver_over={'avfilter-10.dll': '10.4.99'}))
+check('O6_build_version_one_diff_mismatch', rc == 3 and 'MISMATCH' in out and 'avfilter' in out)
+o = matrix(res_bl=man['ffmpeg_baseline'])
+check('O7_aggregator_version_one_diff_mismatch_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and 'FFMPEG_BASELINE_MISMATCH' in o['BLOCKED_REASONS'])
+rc, out, man = build_obs(observed_doc(drop='swscale-8.dll'))
+check('O8_observed_dll_missing_rejected_rc2_no_manifest', rc == 2 and 'OBSERVED_DLL_MISSING(swscale-8.dll)' in out and man is None)
+rc, out, man = build_obs(observed_doc(source='expected'))
+check('O9_source_forged_rejected_rc2', rc == 2 and 'SOURCE_NOT_observed' in out and man is None)
+_d = observed_doc(); del _d['host_sha256']
+rc, out, man = build_obs(_d)
+check('O10_observed_field_missing_rejected_rc2', rc == 2 and 'OBSERVED_FIELD_MISSING(host_sha256)' in out)
+_d = observed_doc(); _d['files'][1]['versioninfo'].pop('FileVersion')
+rc, out, man = build_obs(_d)
+check('O11_versioninfo_field_missing_rejected_rc2', rc == 2 and 'VERSIONINFO_MISSING' in out)
+rc, out, man = build_obs(raw=open(EXPECTED_PATH, 'rb').read(), name='copy-of-expected.json')
+check('O12_expected_content_copy_rejected_rc2', rc == 2 and 'EXPECTED_FILE(content)' in out)
+rc, out, man = build_obs(raw=b'{"schema": "ki027-manifest/1", "ffmpeg_baseline": {}, "source": "observed"}')
+check('O13_manifest_like_input_rejected_rc2', rc == 2 and 'EXPECTED_OR_MANIFEST' in out)
+# aggregator: manifest observable field missing / not_observed -> FAIL
+_m = copy.deepcopy(ob); _m.pop('swscale')
+o = matrix(res_bl=_m)
+check('O14_aggregator_observed_field_missing_FAIL', o['MATRIX_VERDICT'] == 'FAIL' and 'FAIL:OBSERVED_FIELD_MISSING' in o['FAIL_REASONS'])
+_m = copy.deepcopy(ob); _m['libmpv_sha256'] = 'not_observed'
+o = matrix(res_bl=_m)
+check('O15_aggregator_observed_field_not_observed_FAIL', o['MATRIX_VERDICT'] == 'FAIL' and 'FAIL:OBSERVED_FIELD_MISSING' in o['FAIL_REASONS'])
+_m = copy.deepcopy(ob); _m['source'] = 'expected'
+o = matrix(res_bl=_m)
+check('O16_aggregator_manifest_source_expected_FAIL', o['MATRIX_VERDICT'] == 'FAIL')
+_m = copy.deepcopy(ob); _m['ffmpeg_git_commit'] = 'abc123'; _m['build'] = 'other'
+o = matrix(res_bl=_m)
+check('O17_non_observable_fields_not_compared', o['MATRIX_VERDICT'] == 'COMPLETE')
+
+_d = observed_doc(); _d['files'][2]['versioninfo']['ProductVersion'] = 'n7.1.2'
+rc, out, man = build_obs(_d)
+check('O18_productversion_disagree_ffmpeg_version_not_observed', rc == 3 and man['ffmpeg_baseline']['ffmpeg_version'] == 'not_observed' and man['ffmpeg_baseline']['id'] == 'not_observed')
+_cp = os.path.join(tempfile.mkdtemp(), 'expected-copy.json'); shutil.copyfile(EXPECTED_PATH, _cp); os.chmod(_cp, 0o444)
+_t2 = tempfile.mkdtemp(); _r2 = os.path.join(_t2, 'results')
+rc, out = ffb('build', '--results', _r2, '--observed', _cp)
+check('O19_expected_copy_other_path_rejected_by_content', rc == 2 and 'EXPECTED_FILE(content)' in out)
+shutil.rmtree(_t2)
 
 # --- sha_check ---
 def shatree(n_h=29, rel=False, extra=None, mutate=None, cr=False, drop_bx=False, lines=None):
