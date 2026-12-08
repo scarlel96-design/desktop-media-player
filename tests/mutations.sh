@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# rebuild r0 mutation check: each mutant must make the fixture fail (DETECTED).
+set -u; cd "$(dirname "$0")/.."
+muts=(
+"ki027_aggregate.py|s/B1_MAX_PAIR_MS = 50.0/B1_MAX_PAIR_MS = 100.0/"
+"ki027_aggregate.py|s/G8_MIN_SUM_DT = 24.0/G8_MIN_SUM_DT = 20.0/"
+"ki027_aggregate.py|s/if b == a + 1:/if True:/"
+"ki027_aggregate.py|s/tag = 'DT_NONPOS'  /tag = 'OK'  /"
+"ki027_aggregate.py|s/ma != ex or extra != 0/ma != ex/"
+"ki027_aggregate.py|s/i\['in'\] and i\['tag'\] == 'OK'\]/i['tag'] == 'OK']/"
+"ki027_aggregate.py|s/elif n == 2:/elif n == 99:/"
+"ki027_aggregate.py|s/if r\[ix\['exit'\]\] != '0':/if False:/"
+"ki027_aggregate.py|s/if len(ff) > 2:/if len(ff) > 3:/"
+"ki027_aggregate.py|s/if len(rp_ff) != 1:/if len(rp_ff) > 2:/"
+"ki027_aggregate.py|s/if l\['ev'\] not in B1R2_ALLOWED_BETWEEN:/if False:/"
+"ki027_aggregate.py|s/return 'INVALID:B3_REJECTED(%s)' % key/pass/"
+"ki027_aggregate.py|s/and f.get('readback') == f.get('value')//"
+"ki027_aggregate.py|s/if pre:\$/if False:/"
+"ki027_aggregate.py|s/reasons.append('M2_ATTEMPT_ROW_REMOVED(%s)' % lg\[:-8\])/pass/"
+"ki027_aggregate.py|s/a.power.upper() != 'AC'/False/"
+"ki027_aggregate.py|s/elif tag == 'OK' and (d < 0 or/elif tag == 'OK' and (False or/"
+"ki027_sha_check.py|s/if len(ent) != a.expected_lines:/if False:/"
+"ki027_sha_check.py|s/if sha(a.expected) != a.expected_sha.lower():/if False:/"
+"ki027_sha_check.py|s/reasons.append('EXTRA(%s)' % rel); extra += 1/pass/"
+"ki027_sha_check.py|s/if b'\\\\r' in raw:/if False:/"
+)
+det=0; tot=0
+for m in "${muts[@]}"; do
+  f="${m%%|*}"; e="${m#*|}"; tot=$((tot+1))
+  rm -rf /tmp/ki027mut && mkdir -p /tmp/ki027mut/tests && cp ki027_aggregate.py ki027_sha_check.py /tmp/ki027mut/ && cp tests/fixture_ki027.py /tmp/ki027mut/tests/
+  sed -i "$e" "/tmp/ki027mut/$f"
+  if cmp -s "$f" "/tmp/ki027mut/$f"; then echo "NOT_APPLIED $f $e"; continue; fi
+  if python3 /tmp/ki027mut/tests/fixture_ki027.py >/dev/null 2>&1; then echo "SURVIVED $f $e"; else echo "DETECTED $f $e"; det=$((det+1)); fi
+done
+echo "MUTATIONS_TOTAL=$tot DETECTED=$det"

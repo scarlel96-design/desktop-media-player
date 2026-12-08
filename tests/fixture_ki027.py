@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Fixture for rebuild r0: synthetic logs only (no real P0 evidence)."""
+import hashlib, io, json, os, shutil, sys, tempfile, contextlib
+from datetime import datetime, timedelta
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
+import ki027_aggregate as A, ki027_sha_check as S
+
+T0 = datetime(2026, 11, 27, 2, 0, 0)
+def L(s, ev, msg, lvl='info'):
+    t = T0 + timedelta(seconds=s)
+    return '%s.%03d +09:00 [%s] %s %s' % (t.strftime('%Y-%m-%d %H:%M:%S'), t.microsecond // 1000, lvl, ev, msg)
+def RP(s, fd, phase='periodic', extra=''):
+    return L(s, 'render_path', 'phase=%s vo=gpu-next gpu-context=d3d11 hwdec-current=d3d11va frame-drop=%s decoder-drop=0 vo-drop=0%s' % (phase, fd, extra))
+def HEAD(ff='pairI'):
+    h = [L(-1, 'logger_started', 'path=x'), L(-0.9, 'open', 'x.mkv'), L(-0.5, 'render_path', 'phase=after_init vo=gpu-next frame-drop=(n/a)')]
+    if ff == 'single': h += [L(0, 'first_frame', 'ok'), RP(0, 0, 'first_frame')]
+    elif ff == 'pairA': h += [L(0, 'first_frame', 'ok'), L(0.005, 'first_frame', 'ok'), RP(0.006, 0, 'first_frame')]
+    elif ff == 'pairI': h += [L(0, 'first_frame', 'ok'), RP(0.002, 0, 'first_frame'), L(0.003, 'hwdec_active', 'd3d11va'), L(0.004, 'gpu_device', 'name=NVIDIA GeForce RTX 3050 Laptop GPU'), L(0.010, 'first_frame', 'ok')]
+    return h
+def SAMPLES(upto=42, drops=None, step=2):
+    drops = drops or {}; out = []; fd = 0; s = step
+    while s <= upto:
+        fd += drops.get(s, 0); out.append(RP(s, fd)); s += step
+    return out
+def mkrun(root, name, lines):
+    d = os.path.join(root, name, 'data'); os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, 'spike.log'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+    return os.path.join(root, name)
+R = []; FAIL = []
+def check(name, cond):
+    R.append(name)
+    if not cond: FAIL.append(name)
+def run1(lines, cond='K0', seeds=None):
+    tmp = tempfile.mkdtemp(); p = mkrun(tmp, '%s-CTL1080P60_B_run1_try1' % cond, lines)
+    r = A.eval_run(cond, p, seeds); shutil.rmtree(tmp); return r
+
+# --- B1 / B1-r2 ---
+check('B1_single_valid', run1(HEAD('single') + SAMPLES())['b1'] == 'VALID_SINGLE')
+check('B1_adjacent_valid', run1(HEAD('pairA') + SAMPLES())['b1'] == 'VALID_ADJACENT')
+check('B1r2_interleaved_valid', run1(HEAD('pairI') + SAMPLES())['b1'] == 'VALID_INTERLEAVED')
+h = HEAD('single') + [L(0.080, 'first_frame', 'ok')]
+check('B1_gap_80ms_invalid', run1(h + SAMPLES())['status'].startswith('INVALID:FIRST_FRAME_PAIR_GAP'))
+h = HEAD('pairA') + [L(0.007, 'first_frame', 'ok')]
+check('B1_three_lines_invalid', run1(h + SAMPLES())['status'] == 'INVALID:FIRST_FRAME_COUNT=3')
+check('B1_none_invalid', run1(HEAD('none') + SAMPLES())['status'] == 'INVALID:NO_FIRST_FRAME')
+h = [x for x in HEAD('single') if 'phase=first_frame' not in x]
+check('B1_rp_ff_0_invalid', run1(h + SAMPLES())['status'] == 'INVALID:RENDER_PATH_FIRST_FRAME_COUNT=0')
+check('B1_rp_ff_2_invalid', run1(HEAD('single') + [RP(0.01, 0, 'first_frame')] + SAMPLES())['status'] == 'INVALID:RENDER_PATH_FIRST_FRAME_COUNT=2')
+h = [L(0, 'first_frame', 'ok'), RP(0.002, 0, 'first_frame'), L(0.003, 'open', 'y.mkv'), L(0.01, 'first_frame', 'ok')]
+check('B1r2_foreign_open_invalid', run1(h + SAMPLES())['status'].startswith('INVALID:FIRST_FRAME_NOT_ADJACENT(foreign=open'))
+h = [L(0, 'first_frame', 'ok'), RP(0.002, 0, 'first_frame'), L(0.003, 'mpv_event', 'id=6 name=start_file state=Opening'), L(0.01, 'first_frame', 'ok')]
+check('B1r2_foreign_startfile_invalid', run1(h + SAMPLES())['status'].startswith('INVALID:FIRST_FRAME_NOT_ADJACENT(foreign=mpv_event:start_file'))
+h = [L(0, 'first_frame', 'ok'), RP(0.002, 0, 'first_frame'), RP(0.003, 0, 'periodic'), L(0.01, 'first_frame', 'ok')]
+check('B1r2_foreign_periodic_invalid', run1(h + SAMPLES())['status'].startswith('INVALID:FIRST_FRAME_NOT_ADJACENT(foreign=render_path:periodic'))
+check('B1r2_gap_ms_boundary50_valid', run1(HEAD('single') + [L(0.050, 'first_frame', 'ok')] + SAMPLES())['b1'] == 'VALID_INTERLEAVED')
+check('B1r2_gap_ms_51_invalid', run1(HEAD('single') + [L(0.051, 'first_frame', 'ok')] + SAMPLES())['status'].startswith('INVALID:FIRST_FRAME_PAIR_GAP'))
+
+# --- metric ---
+r = run1(HEAD() + SAMPLES())
+check('M_zero_drop', r['status'] == 'VALID' and r['r_vo'] == 0 and abs(r['sum_dt'] - 30) < 1e-6)
+r = run1(HEAD() + SAMPLES(drops={20: 1}))
+check('M_one_drop', abs(r['r_vo'] - round(1 / 30, 4)) < 1e-9 and r['drops'] == 1)
+r = run1(HEAD() + SAMPLES(drops={6: 5}))
+check('M_drop_outside_window_ignored', r['r_vo'] == 0)
+r = run1(HEAD() + SAMPLES(drops={42: 3}))
+check('M_drop_after_window_ignored', r['r_vo'] == 0)
+ls = HEAD() + SAMPLES(upto=20, drops={14: 2}) + [RP(22, 0, extra=' frame-drop-reset=1')] + [RP(s, 0) for s in range(24, 43, 2)]
+r = run1(ls)
+check('M_reset_excluded', r['excluded'].get('RESET') == 1 and r['drops'] == 2 and abs(r['sum_dt'] - 28) < 1e-6)
+ls = HEAD() + SAMPLES(upto=20, drops={14: 2}) + [RP(22, 0)] + [RP(s, 0) for s in range(24, 43, 2)]
+r = run1(ls)
+check('M_negative_delta_without_flag_excluded', r['excluded'].get('RESET') == 1 and r['drops'] == 2)
+ls = HEAD() + SAMPLES(upto=20) + [RP(20, 0)] + [RP(s, 0) for s in range(22, 43, 2)]
+r = run1(ls)
+check('M_dt_nonpos_excluded_not_counted', r['excluded'].get('DT_NONPOS') == 1 and abs(r['sum_dt'] - 30) < 1e-6)
+ls = HEAD() + SAMPLES(upto=20) + [RP(24, 1)] + [RP(s, 1) for s in range(26, 43, 2)]
+r = run1(ls)
+check('M_gap_dt4_included_flagged', any(f.startswith('GAP_DT>3') for f in r['flags']) and r['drops'] == 1 and abs(r['sum_dt'] - 30) < 1e-6)
+ls = HEAD() + SAMPLES(upto=20) + [L(21, 'state', 'Paused'), RP(22, 0), RP(24, 0)] + [RP(s, 0) for s in range(26, 43, 2)]
+r = run1(ls)
+check('M_transition_and_resume_first_excluded', r['excluded'].get('TRANSITION') == 1 and r['excluded'].get('RESUME_FIRST') == 1 and abs(r['sum_dt'] - 26) < 1e-6)
+r = run1(HEAD() + SAMPLES(upto=32))
+check('M_G8_inconclusive', r['status'].startswith('INCONCLUSIVE:G8_SUM_DT=22.000<24'))
+r = run1(HEAD() + SAMPLES(upto=34))
+check('M_G8_boundary_24_valid', r['status'] == 'VALID' and abs(r['sum_dt'] - 24) < 1e-6)
+r = run1(HEAD() + SAMPLES() + [L(30, 'end_file', 'reason=eof(0) error=0 state=Playing')])
+check('M_end_file_in_window_invalid', r['status'] == 'INVALID:END_FILE_BEFORE_WINDOW_END')
+ls = HEAD() + SAMPLES(upto=20) + [RP(22, '(n/a)')] + [RP(s, 0) for s in range(24, 43, 2)]
+r = run1(ls)
+check('M_na_sample_excluded', r['excluded'].get('NA') == 2)
+# duplicated log lines (every line twice) must not change the metric
+ls = []
+for x in HEAD('single') [:3] + SAMPLES(drops={20: 1}):
+    ls += [x, x]
+ls = ls[:6] + [L(0, 'first_frame', 'ok'), RP(0.002, 0, 'first_frame'), L(0.004, 'first_frame', 'ok')] + ls[6:]
+r = run1(ls)
+check('M_duplicated_lines_same_metric', r['status'] == 'VALID' and r['drops'] == 1 and abs(r['sum_dt'] - 30) < 1e-6)
+
+# --- B3 ---
+tmps = tempfile.mkdtemp(); os.makedirs(os.path.join(tmps, 'K3')); open(os.path.join(tmps, 'K3', 'diag-mpv.txt'), 'w').write('cscale=bilinear\n')
+dok = [L(-0.8, 'diag_opts', 'source=data path=x'), L(-0.7, 'diag_opts', 'cscale=accepted value=bilinear set=ok readback=bilinear')]
+check('B3_no_seeds_invalid', run1(dok + HEAD() + SAMPLES(), 'K3')['status'] == 'INVALID:B3_SEEDS_DIR_MISSING')
+check('B3_ok_valid', run1(dok + HEAD() + SAMPLES(), 'K3', tmps)['status'] == 'VALID')
+bad = [dok[0], L(-0.7, 'diag_opts', 'cscale=accepted value=bilinear set=ok readback=lanczos')]
+check('B3_readback_mismatch_invalid', run1(bad + HEAD() + SAMPLES(), 'K3', tmps)['status'] == 'INVALID:B3_READBACK(cscale)')
+bad = [dok[0], L(-0.7, 'diag_opts', 'cscale=accepted value=bilinear set=failed readback=bilinear')]
+check('B3_set_failed_invalid', run1(bad + HEAD() + SAMPLES(), 'K3', tmps)['status'] == 'INVALID:B3_READBACK(cscale)')
+bad = [dok[0], L(-0.7, 'diag_opts', 'cscale=rejected reason=not_allowed')]
+check('B3_rejected_invalid', run1(bad + HEAD() + SAMPLES(), 'K3', tmps)['status'] == 'INVALID:B3_REJECTED(cscale)')
+bad = [L(-0.8, 'diag_opts', 'source=none path=(none)')]
+check('B3_source_none_invalid', run1(bad + HEAD() + SAMPLES(), 'K3', tmps)['status'].startswith('INVALID:B3_SOURCE'))
+bad = [dok[0]]
+check('B3_key_not_applied_invalid', run1(bad + HEAD() + SAMPLES(), 'K3', tmps)['status'] == 'INVALID:B3_KEY_NOT_APPLIED(cscale)')
+bad = dok + [L(-0.6, 'diag_opts', 'cscale=accepted value=bilinear set=ok readback=spline36')]
+check('B3_any_occurrence_fail_invalid(L9)', run1(bad + HEAD() + SAMPLES(), 'K3', tmps)['status'] == 'INVALID:B3_READBACK(cscale)')
+check('B3_not_applied_to_K0', 'b3' not in run1(HEAD() + SAMPLES(), 'K0', tmps))
+
+# --- crosscheck (PROPOSED, flag only) ---
+diag_ok = [L(20, 'diag_summary', 'window=10.000s vo-drop-rate=0.1/s fresh-avg-ms=1'), L(30, 'diag_summary', 'window=10.000s vo-drop-rate=0/s fresh-avg-ms=1')]
+r = run1(HEAD() + SAMPLES(drops={14: 1}) + diag_ok)
+check('X_ok', r['crosscheck'] == 'CROSSCHECK_OK')
+diag_bad = [L(20, 'diag_summary', 'window=10.000s vo-drop-rate=0.4/s fresh-avg-ms=1')]
+r = run1(HEAD() + SAMPLES(drops={14: 1}) + diag_bad)
+check('X_mismatch_flag_only', r['crosscheck'] == 'CROSSCHECK_MISMATCH' and r['status'] == 'VALID' and any(f.startswith('CROSSCHECK_MISMATCH') for f in r['flags']))
+r = run1(HEAD() + SAMPLES() + [L(8, 'diag_summary', 'window=8.000s vo-drop-rate=0/s')])
+check('X_na_when_no_contained_window', r['crosscheck'] == 'CROSSCHECK_NA')
+
+# --- summary ---
+def V(x): return {'status': 'VALID', 'r_vo': x}
+s = A.summarize([V(0.0351), V(0.0701), V(0.0)]); check('S_median3', s['M'] == 0.0351 and s['all_valid_le_1.0'] is True)
+s = A.summarize([V(0.2), V(1.5), {'status': 'INVALID:X'}]); check('S_worse_of_2', s['M'] == 1.5 and s['all_valid_le_1.0'] is False)
+s = A.summarize([V(0.2), {'status': 'INVALID:X'}]); check('S_N1_inconclusive', s['verdict'] == 'INCONCLUSIVE (N<2)')
+s = A.summarize([V(0.2), V(0.3), V(1.01)]); check('S_close_needs_all3', s['all_valid_le_1.0'] is False)
+
+# --- matrix / KI-034 / env ---
+def matrix(pre=True, post=True, exit3=False, rm_row=False, orphan=False, fail=False, extra1=False, power='AC', disp='Intel', gpu='NVIDIA GeForce RTX 3050 Laptop GPU'):
+    tmp = tempfile.mkdtemp(); res = os.path.join(tmp, 'results'); os.makedirs(os.path.join(res, 'attempt_logs'))
+    rows = ['cond,clip,build,run,try,exit']
+    for i in (1, 2, 3):
+        n = 'K0-CTL1080P60_B_run%d_try1' % i
+        mkrun(res, n, [x.replace('NVIDIA GeForce RTX 3050 Laptop GPU', gpu) for x in HEAD()] + SAMPLES())
+        open(os.path.join(res, 'attempt_logs', n + '.out.txt'), 'w').write('x')
+        if not (rm_row and i == 3):
+            rows.append('K0,CTL1080P60,B,%d,1,%s' % (i, '3' if (exit3 and i == 2) else '0'))
+    if orphan:
+        mkrun(res, 'K0-CTL1080P60_B_run4_try1', HEAD() + SAMPLES())
+    open(os.path.join(res, 'attempts.csv'), 'w').write('\n'.join(rows) + '\n')
+    args = [res, '--display-adapter', disp, '--power', power, '--out', os.path.join(tmp, 'agg')]
+    for ph, on in (('pre', pre), ('post', post)):
+        if on:
+            p = os.path.join(tmp, ph + '.txt')
+            open(p, 'w').write('SHA_CHECK_VERDICT=%s expected=64 match=%d extra=%d phase=%s\n' % ('BLOCKED' if fail else 'PASS', 63 if fail else 64, 1 if extra1 else 0, ph))
+            args += ['--sha-' + ph, p]
+    with contextlib.redirect_stdout(io.StringIO()):
+        A.main(args)
+    out = json.load(open(os.path.join(tmp, 'agg', 'KI027-RESULTS.json'))); shutil.rmtree(tmp); return out
+o = matrix(); check('X0_complete', o['MATRIX_VERDICT'] == 'COMPLETE' and o['KI034_MATRIX_VERDICT'] == 'PASS' and o['conditions']['K0-CTL1080P60_B']['N'] == 3)
+o = matrix(pre=False); check('X1_pre_missing_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE')
+o = matrix(post=False); check('X2_post_unreceived_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and o['BLOCKED_REASONS'] == ['SHA_CHECK_UNRECEIVED(post)'])
+o = matrix(fail=True); check('X3_sha_fail_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE' and 'SHA_CHECK_FAIL(pre)' in o['BLOCKED_REASONS'])
+o = matrix(extra1=True); check('X3b_sha_extra_nonzero_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE' and 'SHA_CHECK_FAIL(pre)' in o['BLOCKED_REASONS'])
+o = matrix(exit3=True); check('X4_any_attempt_exit_blocked', o['KI034_MATRIX_VERDICT'] == 'BLOCKED' and o['MATRIX_VERDICT'] == 'BLOCKED')
+o = matrix(rm_row=True); check('X5_M2_row_removed_caught', any(r.startswith('M2_ATTEMPT_ROW_REMOVED') for r in o['KI034_REASONS']))
+o = matrix(orphan=True); check('X6_run_without_attempt_caught', any(r.startswith('RUN_DIR_WITHOUT_ATTEMPT') for r in o['KI034_REASONS']))
+o = matrix(power='DC'); check('X7_invalid_env_power', o['conditions']['K0-CTL1080P60_B']['verdict'] == 'INVALID_ENV')
+o = matrix(); check('X8_xadapter_H2_not_tested(B4)', o['XADAPTER'] is True and o['H2'].startswith('NOT_TESTED'))
+o = matrix(disp='NVIDIA'); check('X9_same_adapter_H2_not_judged', o['XADAPTER'] is False and o['H2'] == 'NOT_JUDGED')
+o = matrix(); check('X10_ffmpeg_baseline_unrecorded_flag', o['ffmpeg_baseline'] == 'UNRECORDED')
+
+# --- sha_check ---
+def shatree(n_h=29, rel=False, extra=None, mutate=None, cr=False, drop_bx=False, lines=None):
+    tmp = tempfile.mkdtemp(); ent = []
+    def add(rp, data):
+        p = os.path.join(tmp, *rp.split('/')); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(data)
+        ent.append((hashlib.sha256(data).hexdigest(), rp.replace('/', '\\')))
+    for i in range(n_h): add('harness/h%02d.ps1' % i, b'h%d' % i)
+    add('B/dmp.zip', b'zip')
+    if not drop_bx:
+        for i in range(32): add('B/x/f%02d.dll' % i, b'x%d' % i)
+    else:
+        for i in range(32): add('B/y/f%02d.dll' % i, b'x%d' % i)
+    add('media/av1.mkv', b'av1'); add('media/ctl.mkv', b'ctl')
+    if rel: add('R/dmp-rel.zip', b'rel')
+    body = '\n'.join('%s  %s' % e for e in ent) + '\n'
+    if cr: body = body.replace('\n', '\r\n')
+    lp = os.path.join(tmp, 'KI027-EXPECTED-SHA.txt'); open(lp, 'wb').write(body.encode())
+    if extra: open(os.path.join(tmp, *extra.split('/')), 'wb').write(b'e')
+    if mutate: open(os.path.join(tmp, *mutate.split('/')), 'wb').write(b'changed')
+    lsha = hashlib.sha256(open(lp, 'rb').read()).hexdigest()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = S.main(['--root', tmp, '--expected', lp, '--expected-sha', lsha if lines != 'badsha' else '0' * 64, '--expected-lines', '65' if rel else '64'])
+    shutil.rmtree(tmp); return rc, buf.getvalue()
+rc, o = shatree(); check('H0_pass_64', rc == 0 and 'SHA_CHECK_VERDICT=PASS expected=64 match=64' in o)
+rc, o = shatree(rel=True); check('H1_pass_65_with_release', rc == 0 and 'expected=65 match=65' in o)
+rc, o = shatree(n_h=28); check('H2_count63_blocked', rc == 3 and 'EXPECTED_COUNT=63!=64' in o)
+rc, o = shatree(lines='badsha'); check('H3_list_sha_mismatch', rc == 3 and 'EXPECTED_LIST_SHA_MISMATCH' in o)
+rc, o = shatree(extra='media/extra.mkv'); check('H4_extra_media_blocked', rc == 3 and 'EXTRA(media/extra.mkv)' in o)
+rc, o = shatree(mutate='B/x/f03.dll'); check('H5_mismatch_blocked', rc == 3 and 'MISMATCH(B/x/f03.dll)' in o)
+rc, o = shatree(drop_bx=True); check('H6_coverage_bx_missing', rc == 3 and 'COVERAGE_MISSING(B/x/)' in o)
+rc, o = shatree(cr=True); check('H7_cr_in_list_blocked', rc == 3 and 'EXPECTED_LIST_HAS_CR' in o)
+rc, o = shatree(extra='media.part'); check('H8_partial_root_blocked', rc == 3 and 'PARTIAL_FILE(media.part)' in o)
+
+for n in R:
+    print(('FAIL ' if n in FAIL else 'PASS ') + n)
+print('FIXTURE_TOTAL=%d PASS=%d FAIL=%d' % (len(R), len(R) - len(FAIL), len(FAIL)))
+sys.exit(1 if FAIL else 0)
