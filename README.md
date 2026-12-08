@@ -1,0 +1,9 @@
+# harness-ki027-rebuild
+
+KI-027 하네스 박스 측 재작성 r0. 명세는 `SPEC.md`. Windows NOT TESTED, PS 5.1 NOT TESTED, 서브PC NOT TESTED.
+
+- 실행: `python3 ki027_aggregate.py <results> --display-adapter <name> --power AC [--seeds <dir>] [--sha-pre f] [--sha-post f] [--ffmpeg-baseline <tag>] --out <dir>`
+- 참고 SHA 체크: `python3 ki027_sha_check.py --root <Root> --expected <list> --expected-sha <SoT sha> --expected-lines 64|65`
+- 검증: `python3 tests/fixture_ki027.py` (합성 로그), `bash tests/mutations.sh`
+- 예전 P0 결과(run-20261127-0150, 재집계 M(K0)=0.0351 포함)는 재현 불가이며 Gate 증거에서 제외(총괄 결정 2026-12-08). 이 저장소는 그 값을 재현하거나 검증하지 않는다.
+- `be9974a`·`cbfa9b8`와 바이트 동등성 주장 없음.
