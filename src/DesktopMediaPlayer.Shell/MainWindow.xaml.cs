@@ -16,7 +16,7 @@ namespace DesktopMediaPlayer.Shell;
 /// Phase A Shell: UX-001 chrome through S19 (theme prefs Soft).
 /// Facade-only. Blur OFF. No settings search / P1.
 /// </summary>
-public partial class MainWindow : Window, IPlaybackObserver
+public partial class MainWindow : Window, IPlaybackObserver, IDecoderFallbackObserver
 {
     private readonly DispatcherTimer _positionTimer;
     private readonly DispatcherTimer _autoHideTimer;
@@ -41,6 +41,9 @@ public partial class MainWindow : Window, IPlaybackObserver
     private static readonly TimeSpan HoverThrottle = TimeSpan.FromMilliseconds(100);
     private double _subtitleOffsetSeconds;
     private readonly DispatcherTimer _osdFadeTimer;
+    private readonly DispatcherTimer _decoderNoticeTimer;
+    private volatile bool _windowClosed;
+    private long _decoderNoticeEpoch;
     private DateTime _osdShownUtc = DateTime.MinValue;
     private const double SubtitleOffsetStepSeconds = 0.1;
     private static readonly TimeSpan OsdVisible = TimeSpan.FromSeconds(1.2);
@@ -63,6 +66,11 @@ public partial class MainWindow : Window, IPlaybackObserver
             Interval = TimeSpan.FromMilliseconds(50)
         };
         _osdFadeTimer.Tick += OsdFadeTimer_Tick;
+        _decoderNoticeTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(3)
+        };
+        _decoderNoticeTimer.Tick += (_, _) => HideDecoderNotice();
         _autoHideTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(2.5)
@@ -2443,6 +2451,12 @@ public partial class MainWindow : Window, IPlaybackObserver
     {
         Dispatcher.Invoke(() =>
         {
+            if (state is not PlaybackState.Playing)
+            {
+                Interlocked.Increment(ref _decoderNoticeEpoch);
+                HideDecoderNotice();
+            }
+
             StatusText.Text = $"State: {state}";
             SetOpeningSpinner(state == PlaybackState.Opening);
 
@@ -2490,6 +2504,28 @@ public partial class MainWindow : Window, IPlaybackObserver
                 ? $"HW accel active: {reason}"
                 : $"HW accel inactive: {reason}";
         });
+    }
+
+    public void OnDecoderFallback()
+    {
+        var epoch = Interlocked.Read(ref _decoderNoticeEpoch);
+        DecoderNoticeDispatch.Post(
+            action => Dispatcher.BeginInvoke(DispatcherPriority.Background, action),
+            () => _windowClosed || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished,
+            () =>
+            {
+                if (epoch != Interlocked.Read(ref _decoderNoticeEpoch) ||
+                    _facade?.GetState() != PlaybackState.Playing) return;
+                DecoderFallbackStatus.Visibility = Visibility.Visible;
+                _decoderNoticeTimer.Stop();
+                _decoderNoticeTimer.Start();
+            });
+    }
+
+    private void HideDecoderNotice()
+    {
+        _decoderNoticeTimer.Stop();
+        DecoderFallbackStatus.Visibility = Visibility.Collapsed;
     }
 
     public void OnPositionChanged(double positionSeconds, double durationSeconds)
@@ -2603,6 +2639,8 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     protected override void OnClosed(EventArgs e)
     {
+        _windowClosed = true;
+        _decoderNoticeTimer.Stop();
 #if DMP_DIAG
         (Application.Current as App)?.DiagSeek?.Stop();
 #endif

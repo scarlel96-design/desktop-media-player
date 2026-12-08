@@ -7,7 +7,7 @@ namespace DesktopMediaPlayer.Playback;
 /// Facade over an inner <see cref="IPlaybackEngine"/> with volume clamping,
 /// path validation, observer fan-out, and native health probe (KI-010).
 /// </summary>
-public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INativeRuntimeProbe
+public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INativeRuntimeProbe, IDecoderFallbackObserver
 {
     private readonly IPlaybackEngine _inner;
     private INativeRuntimeProbe? _probe;
@@ -242,6 +242,9 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
 
     public void OnHardwareAccelChanged(bool active, string reason) =>
         FanOut(o => o.OnHardwareAccelChanged(active, reason));
+
+    public void OnDecoderFallback() =>
+        FanOut(o => (o as IDecoderFallbackObserver)?.OnDecoderFallback());
 
     /// <summary>S13 Soft: fan-out ≤100ms; suppress identical (pos,dur); always deliver latest pending.</summary>
     public void OnPositionChanged(double positionSeconds, double durationSeconds)

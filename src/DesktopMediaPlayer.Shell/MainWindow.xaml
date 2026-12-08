@@ -1,6 +1,7 @@
 <Window x:Class="DesktopMediaPlayer.Shell.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         xmlns:local="clr-namespace:DesktopMediaPlayer.Shell"
         Title="Desktop Media Player"
         Width="960" Height="640"
@@ -15,6 +16,9 @@
         DragOver="Window_DragOver"
         Drop="Window_Drop"
         PreviewMouseWheel="Window_PreviewMouseWheel">
+  <Window.Resources>
+    <sys:String x:Key="DecoderFallbackNoticeText">Switched to software video decoding</sys:String>
+  </Window.Resources>
   <!-- S1–S5: UX-001 chrome. Blur OFF. L1≤2. Facade-only. -->
 
   <Grid MouseMove="Root_MouseMove">
@@ -27,6 +31,7 @@
       <!-- KI-022 Soft: separate HWND video row from chrome (airspace). video=* / chrome=Auto -->
       <Grid.RowDefinitions>
         <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
@@ -166,6 +171,16 @@
             </StackPanel>
           </DockPanel>
         </Grid>
+      </Border>
+
+      <!-- Status notice has its own row, outside native video and auto-hiding chrome. -->
+      <Border x:Name="DecoderFallbackStatus" Grid.Row="2" Visibility="Collapsed"
+              IsHitTestVisible="False" Background="{DynamicResource Lumen.Surface.RaisedBrush}"
+              BorderBrush="{DynamicResource Lumen.Border.SubtleBrush}" BorderThickness="0,1,0,0"
+              Padding="16,6">
+        <TextBlock Text="{StaticResource DecoderFallbackNoticeText}"
+                   Foreground="{DynamicResource Lumen.Text.PrimaryBrush}"
+                   FontSize="{DynamicResource Lumen.Type.Caption}" TextWrapping="Wrap"/>
       </Border>
 
       <!-- Track flyout (immediate, non-modal) -->
