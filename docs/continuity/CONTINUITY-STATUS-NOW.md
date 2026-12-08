@@ -48,3 +48,10 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
 - 2026-11-10 08:5x KST: 총괄이 Resume Preflight 착수를 선언했다. 기준은 11-10 08:53 KST 잔여 98.7% GREEN으로, 초기화 예정일보다 일찍 회복되었으며 원인은 확인되지 않았다. 첫 단계는 Premium Player Pivot v1.0 State Refresh이며, 브랜치, 최신 커밋, Canonical `4ee4b6c` 대비 변경, 서브 컴퓨터 연결, 작업 트리를 확인한다. USAGE-HALT-20261105-1743은 유지된다. RESUME는 선언되지 않았고(Preflight 결과 후 총괄이 별도로 선언), 그 전까지 다른 봇은 작업을 시작하지 않는다.
 - 2026-11-10 08:57 KST, 총괄 정정: 재개 후 작업 순서는 11-06 Premium Player Pivot v1.0의 STEP 순서를 따른다. 기존 Checkpoint 순서(`hp[0]=10de` → `render_path` → CLEANUP-01 → SEEKPOL)는 "대기, 재정렬 예정" 상태이며, 앞선 08:53·08:5x 항목의 재개 순서 서술도 이 정정으로 대체한다(SUPERSEDED). 같은 시각 총괄의 Preflight STEP 0 보고(읽기 전용): 작업 브랜치 tip은 `4ee4b6c`로 이후 커밋이 없고, main은 `003430ab`이며 작업 브랜치가 35커밋 앞서 있다. 열린 PR·Actions·main 보호 설정은 없다. KI-027(High)과 KI-031(Medium)은 Open이며 Windows NOT TESTED이다. CLEANUP-01 zip은 없음이 확인되었다. 후속 과제는 세 가지다. 서브 컴퓨터 미연결로 Windows 작업은 BLOCKED이다. README의 Canonical `e099c2e`와 KI-031 Low 표기, 다른 문서의 지난 USAGE-HALT 표기를 정리해야 한다. CONTINUITY-STATUS-NOW와 USAGE-HALT-20261105-1743 기록은 저장소에 없다. 비서 확인 결과 이 기록들은 컴퓨터 로컬 문서 폴더(git 저장소 아님)에만 있고 저장소에 반영되지 않았다. 재개는 선언되지 않았고 USAGE-HALT는 유지된다.
 - 2026-11-10 08:57 KST, 총괄 배정: 로컬 기록(DECISION_LOG, USAGE 문서, CONTINUITY-STATUS-NOW)을 저장소 docs로 옮기는 작업과 README 정합화를 재개 선언 후 STEP 1(SoT 정합)의 첫 작업으로 비서에게 맡긴다. 그때까지 비서는 대기한다.
+
+## 현재 상태 갱신 (2026-12-08 10:40 KST)
+
+- USAGE-HALT-20261127-0923: RESUMED (총괄 선언). 2026-12-02 22:0x HOLD 항목은 SUPERSEDED.
+- 저속 모드 유지. 잔여 20% 커밋 후 정지, 10% SAFE STOP.
+- 4ae117a push: 검수 리뷰 대기, 사용자 승인 원문 비서 확인 대기(UNVERIFIED). 원격은 bd1c897.
+- KI-027 P1: 하네스·계획 유실로 차단 가능성 있음(총괄 판단 대기).
