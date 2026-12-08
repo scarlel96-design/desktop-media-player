@@ -40,6 +40,8 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     private bool _gpuDiagOverride = false; // only ever set under DMP_DIAG (explicit init: CS0649 in Release)
     private long _loadGeneration; // A5-a: bumped by Open/Stop/Close/Dispose/retry; stale vo-configured timeouts are ignored
     private long _voDeadlineGeneration;
+    private readonly DecoderFallbackNotice _decoderFallbackNotice = new();
+    private long _decoderFallbackProbeAt;
     private DateTime _voDeadlineUtc = DateTime.MaxValue;
     private DateTime _lastMetricsUtc = DateTime.MinValue;
     private static readonly TimeSpan MetricsInterval = TimeSpan.FromSeconds(2);
@@ -201,6 +203,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             _seekCount = 0;
         }
 
+        if (rc >= 0) _decoderFallbackNotice.Interrupt();
         _seekCount += rc >= 0 && _seekRequestTs != 0 ? 1 : 0;
     });
 
@@ -219,6 +222,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             _seekCount = 0;
         }
 
+        if (rc >= 0) _decoderFallbackNotice.Interrupt();
         _seekCount += rc >= 0 && _seekRequestTs != 0 ? 1 : 0;
     });
 
@@ -606,6 +610,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 }
 
                 PumpEvents();
+                CheckDecoderFallbackConfirmation();
                 CheckVoConfiguredTimeout();
                 MaybeLogPeriodicMetrics();
                 _wake.WaitOne(50);
@@ -811,12 +816,23 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 }
                 break;
             case MpvEventIds.VideoReconfig:
+                _decoderFallbackNotice.Interrupt();
                 LogUnhandledEvent(evt.event_id);
                 ApplyCscalePolicy(logDecision: true);
                 break;
             case MpvEventIds.PlaybackRestart:
+                if (_seekRequestTs != 0)
+                {
+                    _decoderFallbackNotice.Interrupt();
+                }
+
                 LogSeekLatency();
+                var alreadyHadFrame = _firstFrameRaised;
                 MaybeFirstFrame();
+                if (alreadyHadFrame && _mpv != nint.Zero)
+                {
+                    ReportDecoderFallback(MpvNative.GetPropertyAndFree(_mpv, "hwdec-current"));
+                }
                 break;
             case MpvEventIds.LogMessage:
 #if DMP_DIAG
@@ -1300,6 +1316,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             ? $"hwdec-current={current}"
             : $"hwdec-current={current} (software/inactive)";
         Raise(o => o.OnHardwareAccelChanged(active, reason));
+        ReportDecoderFallback(current);
         if (active)
         {
             _logger.HwdecActive(reason);
@@ -1308,6 +1325,60 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         {
             _logger.HwdecFallback(reason);
         }
+    }
+
+    private void CheckDecoderFallbackConfirmation()
+    {
+        if (!_decoderFallbackNotice.HasPendingConfirmation || _mpv == nint.Zero
+            || Environment.TickCount64 < _decoderFallbackProbeAt)
+        {
+            return;
+        }
+
+        ReportDecoderFallback(MpvNative.GetPropertyAndFree(_mpv, "hwdec-current"));
+        _decoderFallbackProbeAt = Environment.TickCount64 + DecoderFallbackNotice.ConfirmationMs;
+    }
+
+    private void ReportDecoderFallback(string? current)
+    {
+        if (Observer is not IDecoderFallbackObserver || _mpv == nint.Zero)
+        {
+            return;
+        }
+
+        var generation = Interlocked.Read(ref _loadGeneration);
+        int? track = _firstFrameRaised
+            && int.TryParse(MpvNative.GetPropertyAndFree(_mpv, "vid"), NumberStyles.None,
+                CultureInfo.InvariantCulture, out var videoTrack) && videoTrack > 0
+            && int.TryParse(MpvNative.GetPropertyAndFree(_mpv, "video-dec-params/w"), NumberStyles.None,
+                CultureInfo.InvariantCulture, out var width) && width > 0 ? videoTrack : null;
+        var stable = _state == PlaybackState.Playing && _seekRequestTs == 0;
+        var position = double.NaN;
+        if (track.HasValue && stable && string.Equals(current?.Trim(), "no", StringComparison.OrdinalIgnoreCase))
+        {
+            // If native seek state is unavailable, fail closed for the notice only.
+            stable = string.Equals(MpvNative.GetPropertyAndFree(_mpv, "seeking"), "no", StringComparison.Ordinal);
+            if (!double.TryParse(MpvNative.GetPropertyAndFree(_mpv, "time-pos"), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out position))
+            {
+                position = double.NaN;
+            }
+        }
+
+        if (!_decoderFallbackNotice.Observe(generation, track, stable, current, Environment.TickCount64, position))
+        {
+            return;
+        }
+
+        Raise(o =>
+        {
+            if (o is IDecoderFallbackObserver listener
+                && DecoderFallbackNotice.CanDeliver(generation, Interlocked.Read(ref _loadGeneration), _disposed,
+                    GetState() == PlaybackState.Playing))
+            {
+                listener.OnDecoderFallback();
+            }
+        });
     }
 
     private void SetState(PlaybackState state)
@@ -1322,6 +1393,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             _state = state;
         }
 
+        if (state != PlaybackState.Playing) _decoderFallbackNotice.Interrupt();
         _logger.State(state.ToString());
         Raise(o => o.OnStateChanged(state));
         if (_mpv != nint.Zero)
