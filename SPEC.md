@@ -48,8 +48,8 @@
 - 유효 3회 이상: 중앙값. 2회: 나쁜 쪽(L1, SoT). 2회 미만: `INCONCLUSIVE (N<2)`.
 - Close 기준(Q4, SoT): 유효 3회가 모두 ≤ 1.0/s → `all_valid_le_1.0=true`. KI 판정은 하지 않음(총괄).
 - `--power`가 AC가 아니면 조건 전체 `INVALID_ENV`.
-- SHA 체크 결과 파일(`SHA_CHECK_VERDICT=PASS expected=64|65 match=N extra=0`): pre 미수신·실패 → `REFUSED_PRE`(`ki027_matrix.ps1` L42–49, L48 `if ($v -ne 'PASS') { Refuse … }` 거부 규칙의 박스 대응). post 미수신 → `BLOCKED (SHA_CHECK_UNRECEIVED(post))`.
-- KI-034 any-attempt 규칙(SoT 승인 2026-11-19 02:56): `attempts.csv` 모든 시도 exit 0, 시도마다 `attempt_logs/<run>.out.txt` 존재, 로그만 있고 행이 없으면 `M2_ATTEMPT_ROW_REMOVED`, 시도 행 없는 run 폴더 → BLOCKED. (`attempts.csv` 열 이름 `cond,clip,build,run,try,exit`은 **RECONSTRUCTED**; 서브PC 실제 형식 UNVERIFIED.)
+- SHA 체크 결과: results 폴더의 `KI027-SHA-CHECK-<pre1|pre2|post>-*.txt`, 마지막 `SHA_CHECK_VERDICT=` 줄 기준(서브PC 사본 `ki027_matrix.ps1` `3902714a…3a91` L41–49와 같은 형식, 2026-12-08 입력 폴더로 확인). PASS 아닌 파일이 하나라도 있거나 pre1·pre2 PASS가 없으면 `REFUSED_PRE`(L48 `if ($v -ne 'PASS') { Refuse … }`의 박스 대응). post 없음 → `BLOCKED (SHA_CHECK_UNRECEIVED(post))`.
+- KI-034 any-attempt 규칙(SoT 승인 2026-11-19 02:56): `attempts.csv` 모든 시도 exit 0, 시도마다 `attempt_logs/<run>.out.txt` 존재, 로그만 있고 행이 없으면 `M2_ATTEMPT_ROW_REMOVED`, 시도 행 없는 run 폴더 → BLOCKED. (`attempts.csv` 실제 형식: 따옴표 CSV `clip,build,run,try,judged,exit_code,exit_class,dir,start,end`, P0 원시 zip `3d20ab18…fa4`에서 확인. exit_code≠0 또는 exit_class≠OK → BLOCKED.)
 - H1/H2/H3: r0은 자동 판정하지 않음(`NOT_JUDGED`). B4(SoT): 렌더 GPU(`gpu_device`)와 `--display-adapter`가 다르면 `XADAPTER=true`, H2=`NOT_TESTED(XADAPTER, B4)`.
 - `ffmpeg_baseline`: 인자 미지정 시 `UNRECORDED`(표시만, PROPOSED 필드).
 
@@ -61,6 +61,9 @@
 - 64줄 = harness 29 + B zip 1 + B/x 32 + media 2; Release 포함 65줄.
 - 기대 목록 자체 SHA(SoT `7249404b51298f3b1d4ba46a678b36a2507dbf303a4b3a97a01a9010a9de7d26`, 64줄), 줄 수 assert, MATCH == 기대, harness/B\x/media 포함, EXTRA·EXTRA_DIR·`.tmp`/`.part` → BLOCKED, CR 있는 목록 → BLOCKED.
 - 참고(대조 아님, 서브PC 인벤토리 기준): 서브PC `KI-027\KI027-EXPECTED-SHA.txt` = `7249404b…7d26`(6396 B), `ki027_sha_check.ps1` = `4cf91a87…1d71`, `record_env.ps1` = `bfb8c670…05c4`, 두 클립 = `5a1eeb77…a2f8`/`5aedcdcc…37c5`. 모두 SoT 기록값과 같은 값.
+
+## 6a. 실 P0 원시 로그 교차검증 (Gate 증거 아님)
+- 입력 `results-afterP0.zip` `3d20ab18…fa4`(SoT 값과 같음, 성능 봇이 서브PC에서 가져옴). 결과 `REAL-P0-CROSSVALIDATION-r0.txt`: K0 R_vo 0.0351/0.0701/0.0, M(K0)=0.0351, KP `INCONCLUSIVE:G8_SUM_DT=18.197<24`(RESET 1, RESUME_FIRST 1, TRANSITION 2), MATRIX BLOCKED `SHA_CHECK_UNRECEIVED(post)`, KI034 PASS — SoT 기록 출력값과 모두 같음. 따라서 L2·RESUME_FIRST·TRANSITION·B1-r2 재구성은 이 4개 로그에 대해 예전 집계기와 같은 판정을 냄(4건 한정, 일반 동등성 아님).
 
 ## 7. 미복구·UNVERIFIED
 - B1-r2·L2·RESUME_FIRST·TRANSITION·attempts.csv 형식·SHA 결과 파일 형식 원문: UNRECOVERED(RECONSTRUCTED로 대체).

@@ -46,12 +46,13 @@ PASS X0_complete
 PASS X1_pre_missing_refused
 PASS X2_post_unreceived_blocked
 PASS X3_sha_fail_refused
-PASS X3b_sha_extra_nonzero_refused
+PASS X3b_pre1_blocked_refused
 PASS X4_any_attempt_exit_blocked
 PASS X5_M2_row_removed_caught
 PASS X6_run_without_attempt_caught
 PASS X7_invalid_env_power
 PASS X8_xadapter_H2_not_tested(B4)
+PASS X8b_gpu_full_name_parsed
 PASS X9_same_adapter_H2_not_judged
 PASS X10_ffmpeg_baseline_unrecorded_flag
 PASS H0_pass_64
@@ -63,4 +64,4 @@ PASS H5_mismatch_blocked
 PASS H6_coverage_bx_missing
 PASS H7_cr_in_list_blocked
 PASS H8_partial_root_blocked
-FIXTURE_TOTAL=65 PASS=65 FAIL=0
+FIXTURE_TOTAL=66 PASS=66 FAIL=0

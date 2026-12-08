@@ -138,35 +138,37 @@ s = A.summarize([V(0.2), V(0.3), V(1.01)]); check('S_close_needs_all3', s['all_v
 # --- matrix / KI-034 / env ---
 def matrix(pre=True, post=True, exit3=False, rm_row=False, orphan=False, fail=False, extra1=False, power='AC', disp='Intel', gpu='NVIDIA GeForce RTX 3050 Laptop GPU'):
     tmp = tempfile.mkdtemp(); res = os.path.join(tmp, 'results'); os.makedirs(os.path.join(res, 'attempt_logs'))
-    rows = ['cond,clip,build,run,try,exit']
+    rows = ['"clip","build","run","try","judged","exit_code","exit_class","dir","start","end"']
     for i in (1, 2, 3):
         n = 'K0-CTL1080P60_B_run%d_try1' % i
         mkrun(res, n, [x.replace('NVIDIA GeForce RTX 3050 Laptop GPU', gpu) for x in HEAD()] + SAMPLES())
         open(os.path.join(res, 'attempt_logs', n + '.out.txt'), 'w').write('x')
         if not (rm_row and i == 3):
-            rows.append('K0,CTL1080P60,B,%d,1,%s' % (i, '3' if (exit3 and i == 2) else '0'))
+            rows.append('"K0-CTL1080P60","B","%d","1","yes","%s","%s","%s","x","y"' % (i, '3' if (exit3 and i == 2) else '0', 'ABORT_RUN' if (exit3 and i == 2) else 'OK', n))
     if orphan:
         mkrun(res, 'K0-CTL1080P60_B_run4_try1', HEAD() + SAMPLES())
     open(os.path.join(res, 'attempts.csv'), 'w').write('\n'.join(rows) + '\n')
     args = [res, '--display-adapter', disp, '--power', power, '--out', os.path.join(tmp, 'agg')]
-    for ph, on in (('pre', pre), ('post', post)):
-        if on:
-            p = os.path.join(tmp, ph + '.txt')
-            open(p, 'w').write('SHA_CHECK_VERDICT=%s expected=64 match=%d extra=%d phase=%s\n' % ('BLOCKED' if fail else 'PASS', 63 if fail else 64, 1 if extra1 else 0, ph))
-            args += ['--sha-' + ph, p]
+    files = []
+    if pre: files += ['pre1', 'pre2']
+    if post: files += ['post']
+    for ph in files:
+        body = 'SHA_CHECK_EXPECTED=64\nSHA_CHECK_VERDICT=%s\n' % ('PASS' if not (fail and ph == 'pre2') and not (extra1 and ph == 'pre1') else 'BLOCKED')
+        open(os.path.join(res, 'KI027-SHA-CHECK-%s-20261127-015800-000.txt' % ph), 'w').write(body)
     with contextlib.redirect_stdout(io.StringIO()):
         A.main(args)
     out = json.load(open(os.path.join(tmp, 'agg', 'KI027-RESULTS.json'))); shutil.rmtree(tmp); return out
 o = matrix(); check('X0_complete', o['MATRIX_VERDICT'] == 'COMPLETE' and o['KI034_MATRIX_VERDICT'] == 'PASS' and o['conditions']['K0-CTL1080P60_B']['N'] == 3)
-o = matrix(pre=False); check('X1_pre_missing_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE')
+o = matrix(pre=False); check('X1_pre_missing_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE' and 'SHA_CHECK_UNRECEIVED(pre1)' in o['BLOCKED_REASONS'])
 o = matrix(post=False); check('X2_post_unreceived_blocked', o['MATRIX_VERDICT'] == 'BLOCKED' and o['BLOCKED_REASONS'] == ['SHA_CHECK_UNRECEIVED(post)'])
-o = matrix(fail=True); check('X3_sha_fail_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE' and 'SHA_CHECK_FAIL(pre)' in o['BLOCKED_REASONS'])
-o = matrix(extra1=True); check('X3b_sha_extra_nonzero_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE' and 'SHA_CHECK_FAIL(pre)' in o['BLOCKED_REASONS'])
+o = matrix(fail=True); check('X3_sha_fail_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE' and any(r.startswith('SHA_CHECK_FAIL(KI027-SHA-CHECK-pre2') for r in o['BLOCKED_REASONS']))
+o = matrix(extra1=True); check('X3b_pre1_blocked_refused', o['MATRIX_VERDICT'] == 'REFUSED_PRE' and any(r.startswith('SHA_CHECK_FAIL(KI027-SHA-CHECK-pre1') for r in o['BLOCKED_REASONS']))
 o = matrix(exit3=True); check('X4_any_attempt_exit_blocked', o['KI034_MATRIX_VERDICT'] == 'BLOCKED' and o['MATRIX_VERDICT'] == 'BLOCKED')
 o = matrix(rm_row=True); check('X5_M2_row_removed_caught', any(r.startswith('M2_ATTEMPT_ROW_REMOVED') for r in o['KI034_REASONS']))
 o = matrix(orphan=True); check('X6_run_without_attempt_caught', any(r.startswith('RUN_DIR_WITHOUT_ATTEMPT') for r in o['KI034_REASONS']))
 o = matrix(power='DC'); check('X7_invalid_env_power', o['conditions']['K0-CTL1080P60_B']['verdict'] == 'INVALID_ENV')
-o = matrix(); check('X8_xadapter_H2_not_tested(B4)', o['XADAPTER'] is True and o['H2'].startswith('NOT_TESTED'))
+o = matrix(); check('X8_xadapter_H2_not_tested(B4)', o['XADAPTER'] is True and o['H2'].startswith('NOT_TESTED') and o['render_gpus'] == ['NVIDIA GeForce RTX 3050 Laptop GPU'])
+o = matrix(disp='RTX 3050'); check('X8b_gpu_full_name_parsed', o['XADAPTER'] is False)
 o = matrix(disp='NVIDIA'); check('X9_same_adapter_H2_not_judged', o['XADAPTER'] is False and o['H2'] == 'NOT_JUDGED')
 o = matrix(); check('X10_ffmpeg_baseline_unrecorded_flag', o['ffmpeg_baseline'] == 'UNRECORDED')
 

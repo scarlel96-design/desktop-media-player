@@ -1,0 +1,12 @@
+# 실 P0 원시 로그 교차검증 (rebuild 집계기, box/python). Gate 증거 아님. 예전 P0 결과는 총괄 결정대로 '재현 불가, Gate 증거 제외' 분류 유지.
+# 입력: /workspace/ki027-inputs-20261208/KI027-evidence/results-afterP0.zip sha256=3d20ab1812c7e720c6f23bca2569f4557956bcf90b234553356ea657d5c03fa4 (SoT 기록 3d20ab18…fa4와 같은 값)
+# seeds: /workspace/ki027-inputs-20261208/KI-027/harness/seeds ; 집계기 sha256=59e2852baac1c4f9d7175147958676a2efabb206775338be69ea828aac8f5c33
+# 명령: ki027_aggregate.py <unzipped> --display-adapter Intel --power AC --seeds <seeds> --out <tmp>
+MATRIX_VERDICT=BLOCKED BLOCKED_REASONS=SHA_CHECK_UNRECEIVED(post) KI034=PASS
+COND K0-CTL1080P60_B {"M": 0.0351, "N": 3, "all_valid_le_1.0": true, "how": "median", "max": 0.0701, "min": 0.0, "verdict": "MEASURED"}
+COND KP-AV1L4K60_B {"M": null, "N": 0, "verdict": "INCONCLUSIVE (N<2)"}
+RUN K0-CTL1080P60_B_run1_try1 VALID VALID_INTERLEAVED gap_ms=1 between=2 r_vo=0.0351 sum_dt=28.528 drops=1 excluded={} CROSSCHECK_OK {"diag_rate": 0.0491, "n_diag": 1.004, "n_rvo": 1, "span": [12.329, 32.761]} flags=[]
+RUN K0-CTL1080P60_B_run2_try1 VALID VALID_INTERLEAVED gap_ms=2 between=5 r_vo=0.0701 sum_dt=28.523 drops=2 excluded={} CROSSCHECK_OK {"diag_rate": 0.0493, "n_diag": 1.003, "n_rvo": 1, "span": [12.379, 32.719]} flags=[]
+RUN K0-CTL1080P60_B_run3_try1 VALID VALID_INTERLEAVED gap_ms=2 between=5 r_vo=0.0 sum_dt=28.444 drops=0 excluded={} CROSSCHECK_OK {"diag_rate": 0.0, "n_diag": 0.0, "n_rvo": 0, "span": [12.095, 32.466]} flags=[]
+RUN KP-AV1L4K60_B_run1_try1 INCONCLUSIVE:G8_SUM_DT=18.197<24 VALID_INTERLEAVED gap_ms=1 between=3 r_vo=0.0 sum_dt=18.197 drops=0 excluded={"RESET": 1, "RESUME_FIRST": 1, "TRANSITION": 2} CROSSCHECK_OK {"diag_rate": 0.0, "n_diag": 0.0, "n_rvo": 0, "span": [12.118, 24.062]} flags=[]
+KI034 PASS [] XADAPTER True ['NVIDIA GeForce RTX 3050 Laptop GPU'] H2 NOT_TESTED(XADAPTER, B4) ffmpeg_baseline UNRECORDED

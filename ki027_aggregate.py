@@ -208,7 +208,7 @@ def eval_run(cond, run_dir, seeds_dir):
     ivs = intervals(lines, t0)
     val, sdt, sd, excl, gaps = r_vo(ivs)
     r.update({'r_vo': None if val is None else round(val, 4), 'sum_dt': round(sdt, 3), 'drops': sd, 'excluded': excl})
-    gpu = sorted({kv(l['msg']).get('name', '') for l in lines if l['ev'] == 'gpu_device'})
+    gpu = sorted({l['msg'].split('name=', 1)[1].strip() for l in lines if l['ev'] == 'gpu_device' and 'name=' in l['msg']})
     r['gpu_device'] = [g for g in gpu if g]
     if gaps:
         r['flags'].append('GAP_DT>3(n=%d)' % gaps)
@@ -225,39 +225,51 @@ def eval_run(cond, run_dir, seeds_dir):
     return r
 
 
-def read_sha_verdict(path, phase):
-    if not path or not os.path.isfile(path):
-        return 'SHA_CHECK_UNRECEIVED(%s)' % phase
-    txt = open(path, encoding='utf-8', errors='replace').read()
-    m = re.search(r'SHA_CHECK_VERDICT=(\w+)\s+expected=(\d+)\s+match=(\d+)\s+extra=(\d+)', txt)
-    if not m:
-        return 'SHA_CHECK_UNPARSEABLE(%s)' % phase
-    v, ex, ma, extra = m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4))
-    if v != 'PASS' or ex not in (64, 65) or ma != ex or extra != 0:
-        return 'SHA_CHECK_FAIL(%s)' % phase
-    return None
+SHA_FILE_RE = re.compile(r'^KI027-SHA-CHECK-(pre1|pre2|post)-.*\.txt$')
+
+
+def sha_checks(results):
+    """Real sub-PC format (ki027_matrix.ps1 L41-49): files KI027-SHA-CHECK-<pre1|pre2|post>-*.txt in
+    the results folder; the last SHA_CHECK_VERDICT= line counts; any non-PASS file -> refuse."""
+    seen, bad = set(), []
+    for fn in sorted(os.listdir(results)):
+        if not fn.startswith('KI027-SHA-CHECK-') or not fn.endswith('.txt'):
+            continue
+        vs = [l.strip() for l in open(os.path.join(results, fn), encoding='utf-8-sig', errors='replace') if l.startswith('SHA_CHECK_VERDICT=')]
+        v = vs[-1].split('=', 1)[1] if vs else 'NONE'
+        if v != 'PASS':
+            bad.append('SHA_CHECK_FAIL(%s=%s)' % (fn, v))
+        m = SHA_FILE_RE.match(fn)
+        if m and v == 'PASS':
+            seen.add(m.group(1))
+    pre = bad + ['SHA_CHECK_UNRECEIVED(%s)' % p for p in ('pre1', 'pre2') if p not in seen]
+    post = [] if 'post' in seen else ['SHA_CHECK_UNRECEIVED(post)']
+    return pre, post
 
 
 def ki034(results):
-    """any-attempt rule: every attempt row must have exit 0 and a log; no silent removal (M2)."""
+    """any-attempt rule on the real attempts.csv (quoted; clip,build,run,try,judged,exit_code,exit_class,dir,...):
+    every attempt exit_code 0 / exit_class OK with its attempt log; no silent removal (M2)."""
+    import csv
     csvp = os.path.join(results, 'attempts.csv')
     if not os.path.isfile(csvp):
         return 'BLOCKED', ['ATTEMPTS_CSV_MISSING']
-    rows = [l.strip().split(',') for l in open(csvp, encoding='utf-8') if l.strip()]
-    hdr, rows = rows[0], rows[1:]
-    reasons = []
-    try:
-        ix = {k: hdr.index(k) for k in ('cond', 'clip', 'build', 'run', 'try', 'exit')}
-    except ValueError:
+    with open(csvp, encoding='utf-8-sig', newline='') as f:
+        rows = list(csv.DictReader(f))
+    need = ('clip', 'build', 'run', 'try', 'exit_code', 'exit_class', 'dir')
+    if not rows and os.path.getsize(csvp) == 0:
+        return 'BLOCKED', ['ATTEMPTS_CSV_EMPTY']
+    if rows and any(k not in rows[0] for k in need):
         return 'BLOCKED', ['ATTEMPTS_CSV_HEADER']
+    reasons = []
     logs_dir = os.path.join(results, 'attempt_logs')
     logs = set(os.listdir(logs_dir)) if os.path.isdir(logs_dir) else set()
     names = set()
     for r in rows:
-        name = '%s-%s_%s_run%s_try%s' % (r[ix['cond']], r[ix['clip']], r[ix['build']], r[ix['run']], r[ix['try']])
+        name = r['dir']
         names.add(name)
-        if r[ix['exit']] != '0':
-            reasons.append('ATTEMPT_EXIT(%s=%s)' % (name, r[ix['exit']]))
+        if r['exit_code'] != '0' or r['exit_class'] != 'OK':
+            reasons.append('ATTEMPT_EXIT(%s=%s/%s)' % (name, r['exit_code'], r['exit_class']))
         if name + '.out.txt' not in logs:
             reasons.append('ATTEMPT_LOG_MISSING(%s)' % name)
     for lg in sorted(logs):
@@ -289,7 +301,6 @@ def main(argv=None):
     ap.add_argument('--display-adapter', required=True)
     ap.add_argument('--power', required=True)
     ap.add_argument('--seeds')
-    ap.add_argument('--sha-pre'); ap.add_argument('--sha-post')
     ap.add_argument('--ffmpeg-baseline', default=None, help='e.g. n7.1.1 (bundle) / n9.1 / n9.0.3 / release/9.1@<sha>')
     ap.add_argument('--out', required=True)
     a = ap.parse_args(argv)
@@ -303,19 +314,15 @@ def main(argv=None):
     for k, rs in runs.items():
         conds[k] = {'INVALID_ENV': True, 'verdict': 'INVALID_ENV'} if env_invalid else summarize(rs)
     blocked = []
-    pre = read_sha_verdict(a.sha_pre, 'pre')
-    if pre:
-        blocked.append(pre)
-    post = read_sha_verdict(a.sha_post, 'post')
-    if post:
-        blocked.append(post)
+    pre, post = sha_checks(a.results)
+    blocked += pre + post
     k34, k34r = ki034(a.results)
     if k34 != 'PASS':
         blocked.append('KI034_BLOCKED')
     gpus = sorted({g for rs in runs.values() for r in rs for g in r.get('gpu_device', [])})
     xadapter = bool(gpus) and not any(a.display_adapter.lower() in g.lower() for g in gpus)
     if pre:
-        verdict = 'REFUSED_PRE'                      # mirrors ki027_matrix.ps1 L42-49 (pre != PASS -> Refuse)
+        verdict = 'REFUSED_PRE'                      # mirrors ki027_matrix.ps1 L41-49 (non-PASS file / missing pre -> Refuse)
     else:
         verdict = 'BLOCKED' if blocked else 'COMPLETE'
     out = {'tool': 'ki027_aggregate.py rebuild r0', 'ffmpeg_baseline': a.ffmpeg_baseline or 'UNRECORDED',
