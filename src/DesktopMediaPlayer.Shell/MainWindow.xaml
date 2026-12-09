@@ -1,6 +1,7 @@
 <Window x:Class="DesktopMediaPlayer.Shell.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         xmlns:local="clr-namespace:DesktopMediaPlayer.Shell"
         Title="Desktop Media Player"
         Width="960" Height="640"
@@ -15,6 +16,9 @@
         DragOver="Window_DragOver"
         Drop="Window_Drop"
         PreviewMouseWheel="Window_PreviewMouseWheel">
+  <Window.Resources>
+    <sys:String x:Key="DecoderFallbackNoticeText">하드웨어 가속을 쓸 수 없어 소프트웨어로 재생 중</sys:String>
+  </Window.Resources>
   <!-- S1–S5: UX-001 chrome. Blur OFF. L1≤2. Facade-only. -->
 
   <Grid MouseMove="Root_MouseMove">
