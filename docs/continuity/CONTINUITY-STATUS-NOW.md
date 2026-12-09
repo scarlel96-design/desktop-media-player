@@ -65,3 +65,13 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
 - 잔여 8.7%(12:46). 12:2x "20% 통과 계속" 상태는 SUPERSEDED.
 - KI-027 P0 = CLOSED (CONDITIONAL, PROVISIONAL)(총괄에 따름). 재개 순서: P1 → P2/P3 → 서브PC dmp-test 정리.
 - Watchdog·Issue 감시 일시정지, Recovery Watch 켬. 재개는 총괄만 선언. 상세는 DECISION_LOG 같은 시각 항목. Windows NOT TESTED.
+
+### 2026-12-09 22:1x KST 메모 — 성능 증거 SHA256SUMS 3쌍(UNVERIFIED) 및 사용량 회복
+- 총괄 보고(22:1x KST)에 따름: 현재 박스 SHA256SUMS.txt 해시는 비공개 `7820ede37fdf39c31c1ad2c4a9c6be8086e25e670f1d17523ab6f43fe3f79374`, 공개 `5533ede6dabc4b4c90de3e714d9326cc3269473cb96d7c457e579e0abddb0020`.
+- 비서 직접 재계산(sha256sum) 결과 위 두 값과 일치:
+  - `evidence/ki027/p0-run-20261208-eb530b7-ps51/SHA256SUMS.txt` = `7820ede37fdf39c31c1ad2c4a9c6be8086e25e670f1d17523ab6f43fe3f79374`
+  - `evidence/ki027/p0-run-20261208-eb530b7-ps51-public/SHA256SUMS.txt` = `5533ede6dabc4b4c90de3e714d9326cc3269473cb96d7c457e579e0abddb0020`
+  - 이는 "현재 파일 내용"의 해시 일치만 확인한 것이며, 어떤 시점의 값인지는 확인하지 않았다.
+- 3쌍 모두 UNVERIFIED 유지: (1) `72bca680…76aa` / `4765b910…3f96` (DEC 요청, 총괄 추정: P0 직후), (2) `24ba8dfe…3a35` / `ea62d52b…89bd` (SAFE STOP 선언, 총괄 추정: post 검사 파일 추가 후), (3) `7820ede3…9374` / `5533ede6…0020` (현재, 총괄 추정: C1 스냅샷 추가 후). 버전별 변경 원인은 총괄 추정이며 미확인.
+- 재개 후 조치: 성능 봇에게 버전별 추가 파일 대조를 받아 정정(앞 2쌍의 64자 전체 값 포함). 정정 전까지 어느 쌍도 확정값으로 쓰지 않는다.
+- 사용량: 2026-12-09 22:14 KST 잔여 100%, 초기화 회복(사용량 감시 봇에 따름, 비서 직접 확인 안 함). USAGE-HALT-20261208-1246은 총괄의 재개 선언 전까지 유지.
