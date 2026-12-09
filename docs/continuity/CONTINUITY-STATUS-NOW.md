@@ -95,3 +95,5 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
   - 쌍 3 비공개 `7820ede37fdf39c31c1ad2c4a9c6be8086e25e670f1d17523ab6f43fe3f79374` / 공개 `5533ede6dabc4b4c90de3e714d9326cc3269473cb96d7c457e579e0abddb0020`: 현재 박스 파일과 비서 재계산 일치. 검수 post 근거 `KI027_P0_post_C1_review_eb530b7.txt` (`43ff39d268d81a69629a2d322053654c32d5afa1fdb656107d972f036b87f1cf`)에는 8자 접두어만 적혀 있음. 검수는 269/269라고 했으나 비서가 근거 파일에서 본 숫자는 64/64이며, 269/269 표기는 확인하지 못함(UNVERIFIED).
   - 쌍 2 `24ba8dfe…3a35` / `ea62d52b…89bd`: 검수가 본 적 없고 64자 전체도 UNRECEIVED. 계속 UNVERIFIED.
 - 버전별 추가 파일 대조는 재개 순서 2단계로 성능 봇 확인 대기.
+
+- 정정(22:2x KST, 비서): 바로 위 "269/269 표기는 확인하지 못함(UNVERIFIED)"은 비서의 검색 누락임. 근거 파일 2행에 "both 269 listed = 269 files, sha256sum -c 0 bad. New entries = post/ (112) + KI-CANDIDATES.md"가 있음을 확인함. 쌍 3도 검수 post 근거 파일로 확인된 값(VERIFIED by 검수 근거 파일)으로 정정하며, 위 UNVERIFIED 문구는 SUPERSEDED.
