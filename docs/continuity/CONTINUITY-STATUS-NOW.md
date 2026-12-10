@@ -97,3 +97,6 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
 - 버전별 추가 파일 대조는 재개 순서 2단계로 성능 봇 확인 대기.
 
 - 정정(22:2x KST, 비서): 바로 위 "269/269 표기는 확인하지 못함(UNVERIFIED)"은 비서의 검색 누락임. 근거 파일 2행에 "both 269 listed = 269 files, sha256sum -c 0 bad. New entries = post/ (112) + KI-CANDIDATES.md"가 있음을 확인함. 쌍 3도 검수 post 근거 파일로 확인된 값(VERIFIED by 검수 근거 파일)으로 정정하며, 위 UNVERIFIED 문구는 SUPERSEDED.
+
+### 2026-12-10 12:39 KST · 사용량 50% 구간 통과 (사용량 감시 봇에 따름, append-only)
+- 잔여 48.1%, 50% 구간 첫 통과 보고. 비서 직접 확인 안 함(UNVERIFIED). 다음 보고 구간 30%, SAFE STOP 임계 10%. 총괄 조치는 UNRECEIVED.
