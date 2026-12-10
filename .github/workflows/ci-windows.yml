@@ -49,6 +49,13 @@ jobs:
         shell: pwsh
         run: New-Item -ItemType Directory -Force -Path artifacts | Out-Null
 
+      - name: Test build manifest fixtures (including R9)
+        id: manifest-fixtures
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -NonInteractive -File ./build/ci/tests/Invoke-NewBuildManifestTests.ps1
+          exit $LASTEXITCODE
+
       - name: Restore
         shell: pwsh
         run: dotnet restore DesktopMediaPlayer.sln ${{ matrix.extra }}
