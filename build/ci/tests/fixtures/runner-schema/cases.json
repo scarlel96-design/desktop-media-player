@@ -1,0 +1,7 @@
+[
+  {"id":"true-no-error", "mode":"true-no-error", "expectedOk":true, "errorMarker":null},
+  {"id":"false-no-error", "mode":"false-no-error", "expectedOk":false, "errorMarker":null},
+  {"id":"true-with-error", "mode":"true-with-error", "expectedOk":false, "errorMarker":"R9_INJECTED_SCHEMA_ERROR"},
+  {"id":"false-with-error", "mode":"false-with-error", "expectedOk":false, "errorMarker":"R9_INJECTED_SCHEMA_ERROR"},
+  {"id":"throw", "mode":"throw", "expectedOk":false, "errorMarker":"R9_INJECTED_SCHEMA_THROW"}
+]

@@ -166,4 +166,8 @@ foreach ($row in $rows) { Write-Output ("[{0}] {1} ({2}) expected exit {3}, actu
 $bad = @($rows | Where-Object { $_.result -ne 'OK' }).Count
 Write-Output "cases $($rows.Count) (expected $ExpectedCaseCount), mismatches $bad"
 if ($rows.Count -ne $ExpectedCaseCount) { Write-Output "[MISMATCH] case count $($rows.Count) != expected $ExpectedCaseCount"; exit 1 }
-exit $(if ($bad -eq 0) { 0 } else { 1 })
+if ($bad -ne 0) { exit 1 }
+# Run R9 in a separate process so its mock cannot affect the 18 existing cases.
+& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-RunnerSchemaMutationTests.ps1')
+if ($LASTEXITCODE -ne 0) { exit 1 }
+exit 0
