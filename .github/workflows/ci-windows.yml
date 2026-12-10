@@ -1,6 +1,7 @@
 # CI-FOUNDATION-01 / CIF-01a: minimal Windows CI (build + unit tests, Release and DIAG).
 # Pivot Master Directive v1.0 section 23: native DLLs are NOT downloaded; no publish, no packaging.
 # CIF-01b-4: Build Manifest steps per design v1.0 (bf7eca51) + errata v1.0.1 (69c93f0c) + v1.0.2 (c96654fd) E7-E9.
+# Before Restore: Test build manifest fixtures (including R9).
 # Step order (E7): Build, Test, Warning count, Generate manifest, Validate manifest, Upload (last four if: always()).
 # Step failures are never masked. The runner label is a single constant line (read by New-BuildManifest.ps1).
 name: ci-windows
