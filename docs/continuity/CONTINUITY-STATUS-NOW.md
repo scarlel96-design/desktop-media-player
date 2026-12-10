@@ -100,3 +100,4 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
 
 ### 2026-12-10 12:39 KST · 사용량 50% 구간 통과 (사용량 감시 봇에 따름, append-only)
 - 잔여 48.1%, 50% 구간 첫 통과 보고. 비서 직접 확인 안 함(UNVERIFIED). 다음 보고 구간 30%, SAFE STOP 임계 10%. 총괄 조치는 UNRECEIVED.
+- 총괄 조치(12:4x KST, 총괄에 따름): 중단 단계 아님, 병렬 수준 유지(빌드·검수 D11, 다음 검증 C1). 사용량 90% 소진(잔여 10%) 시 SAFE STOP, 그 전에 Dot 3~4일치 작업 지시를 Issue #5에 게시 예정(UNRECEIVED). 위 "총괄 조치 UNRECEIVED"는 SUPERSEDED.
