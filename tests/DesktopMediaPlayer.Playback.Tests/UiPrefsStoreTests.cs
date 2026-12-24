@@ -98,6 +98,71 @@ public sealed class UiPrefsStoreTests : IDisposable
     }
 
     [Fact]
+    public void LoadOrCreate_MissingFile_CreatesDefaultFileReadableAsAuto()
+    {
+        var path = Path.Combine(_tempDir, UiPrefsStore.FileName);
+
+        var prefs = UiPrefsStore.LoadOrCreate(path);
+
+        Assert.Equal(UiPrefs.Default, prefs);
+        Assert.True(File.Exists(path));
+        Assert.Single(Directory.GetFiles(_tempDir));
+        Assert.True(UiPrefsStore.TryLoad(out var reread, path));
+        Assert.Equal(BackdropPreference.Auto, reread.Backdrop);
+        Assert.Equal(MotionPreference.System, reread.Motion);
+    }
+
+    [Fact]
+    public void LoadOrCreate_CorruptFile_QuarantinesAndResavesDefaultFile()
+    {
+        var path = Path.Combine(_tempDir, UiPrefsStore.FileName);
+        File.WriteAllText(path, "{corrupt-ui-prefs");
+
+        var prefs = UiPrefsStore.LoadOrCreate(path);
+
+        Assert.Equal(UiPrefs.Default, prefs);
+        var quarantined = Directory.GetFiles(_tempDir, "ui-prefs.json.corrupt-*");
+        Assert.Single(quarantined);
+        Assert.Equal("{corrupt-ui-prefs", File.ReadAllText(quarantined[0]));
+        Assert.True(File.Exists(path));
+        Assert.True(UiPrefsStore.TryLoad(out var reread, path));
+        Assert.Equal(UiPrefs.Default, reread);
+        Assert.Empty(Directory.GetFiles(_tempDir, ".*.tmp"));
+    }
+
+    [Theory]
+    [InlineData("{\"backdrop\":\"None\",\"motion\":\"System\"}")]
+    [InlineData("{\"backdrop\":\"Off\",\"motion\":\"Reduced\"}")]
+    [InlineData("{\n  \"backdrop\" : \"MicaAlt\",\n  \"motion\" : \"Full\"\n}\n")]
+    [InlineData("{ \"backdrop\": \"AcrylicBlur\", \"motion\": \"Reduced\" }")]
+    public void LoadOrCreate_ValidExistingFile_KeepsOriginalBytes(string seed)
+    {
+        var path = Path.Combine(_tempDir, UiPrefsStore.FileName);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(seed);
+        File.WriteAllBytes(path, bytes);
+
+        UiPrefsStore.LoadOrCreate(path);
+
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Assert.Single(Directory.GetFiles(_tempDir));
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.corrupt-*"));
+    }
+
+    [Fact]
+    public void LoadOrCreate_UnwritableTarget_DoesNotThrow()
+    {
+        // Parent path is an existing file, so the directory cannot be created and the write fails.
+        var blocker = Path.Combine(_tempDir, "blocker");
+        File.WriteAllText(blocker, "x");
+        var path = Path.Combine(blocker, UiPrefsStore.FileName);
+
+        var prefs = UiPrefsStore.LoadOrCreate(path);
+
+        Assert.Equal(UiPrefs.Default, prefs);
+        Assert.Equal("x", File.ReadAllText(blocker));
+    }
+
+    [Fact]
     public void Load_ValidJsonWithUnknownValues_FallsBackPerFieldWithoutQuarantine()
     {
         var path = Path.Combine(_tempDir, UiPrefsStore.FileName);

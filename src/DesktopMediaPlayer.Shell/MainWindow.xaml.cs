@@ -55,6 +55,7 @@ public partial class MainWindow : Window, IPlaybackObserver
     private bool _isDarkTheme = true;
     private bool _hwndInitialized;
     private bool _backdropFallbackLogged;
+    private string? _lastBackdropAppliedLog;
     private bool _userPreferenceSubscribed;
     private FlyoutVisibilityState _flyoutState;
     private int _chromeAnimGen;
@@ -77,7 +78,7 @@ public partial class MainWindow : Window, IPlaybackObserver
             SyncMuteFromEngine();
         };
 
-        _uiPrefs = UiPrefsStore.Load(log: LogUiPrefs);
+        _uiPrefs = UiPrefsStore.LoadOrCreate(log: LogUiPrefs);
         _osdHoldTimer = new DispatcherTimer
         {
             Interval = OsdVisible
@@ -2303,6 +2304,21 @@ public partial class MainWindow : Window, IPlaybackObserver
         });
     }
 
+    // Path-free / PII-free: only logs enum names, OS build, and boolean state flags.
+    private void LogBackdropApplied(EffectiveBackdrop effective)
+    {
+        var detail = $"requested={_uiPrefs.Backdrop} effective={effective} motion={_uiPrefs.Motion}"
+            + $" os_build={Environment.OSVersion.Version.Build} high_contrast={SystemParameters.HighContrast}"
+            + $" fullscreen={WindowStyle == WindowStyle.None}";
+        if (detail == _lastBackdropAppliedLog)
+        {
+            return;
+        }
+
+        _lastBackdropAppliedLog = detail;
+        (Application.Current as App)?.Logger?.Log("info", "backdrop_applied", detail);
+    }
+
     private void ApplyWindowBackdrop()
     {
         var os = Environment.OSVersion.Version;
@@ -2315,6 +2331,8 @@ public partial class MainWindow : Window, IPlaybackObserver
             isFullscreen);
         var supportsDark = WindowBackdropPolicy.SupportsImmersiveDarkMode(os.Major, os.Build);
         var supportsBackdrop = WindowBackdropPolicy.SupportsSystemBackdrop(os.Major, os.Build);
+
+        LogBackdropApplied(effective);
 
         var hwnd = new WindowInteropHelper(this).Handle;
         var applied = DwmWindowBackdrop.TryApply(
