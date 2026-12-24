@@ -112,14 +112,33 @@ Notes:
 
 | DLL | Component | License | SHA-256 (n7.1.1 baseline) |
 |---|---|---|---|
-| `libgcc_s_seh-1.dll` | MinGW-w64 / GCC runtime | Not recorded (*open*) | `172cfdc9d83703ec0a0ca2cee08f6cf2a166b801717ee51a56b3a63b36bc2f83` |
-| `libstdc++-6.dll` | MinGW-w64 / GCC runtime | Not recorded (*open*) | `5fe5d4d8f6636eb6f2dc55be99dc5dc8a6c40db1abdf592e84480d1e6985abd0` |
-| `libwinpthread-1.dll` | MinGW-w64 runtime | Not recorded (*open*) | `fc3cd567190f3f24e8201c2e1602f7d1f1e583a572efb7dbd8746d7928538e94` |
+| `libgcc_s_seh-1.dll` | GCC runtime (libgcc), from the Debian MinGW-w64 GCC runtime package | GPL-3.0-or-later WITH GCC-exception-3.1 | `172cfdc9d83703ec0a0ca2cee08f6cf2a166b801717ee51a56b3a63b36bc2f83` |
+| `libstdc++-6.dll` | GCC C++ runtime (libstdc++-v3), from the Debian MinGW-w64 GCC runtime package | GPL-3.0-or-later WITH GCC-exception-3.1 | `5fe5d4d8f6636eb6f2dc55be99dc5dc8a6c40db1abdf592e84480d1e6985abd0` |
+| `libwinpthread-1.dll` | mingw-w64 winpthreads, from the Debian mingw-w64 development package | MIT (Expat) for most files; some files BSD-3-Clause (Lockless Inc.), BSD-3-Clause, or public domain (see note) | `fc3cd567190f3f24e8201c2e1602f7d1f1e583a572efb7dbd8746d7928538e94` |
 
-The native lock file lists these three DLLs as unmapped. Their license terms
-(for example, whether the GCC Runtime Library Exception applies) have not been
-confirmed from the original sources yet and must be confirmed before external
-distribution.
+The native lock file lists these three DLLs as unmapped, but their origin and
+licenses can be checked on the build system:
+
+- `libgcc_s_seh-1.dll` and `libstdc++-6.dll` are byte-identical (same
+  SHA-256) to the copies shipped in the Debian package
+  `gcc-mingw-w64-x86-64-posix-runtime` version `14.2.0-19+27+b1` (source
+  package `gcc-mingw-w64`). That package's copyright file states that the
+  GCC runtime libraries, including libgcc and libstdc++-v3, are licensed
+  under the GNU General Public License, version 3 or later, with version
+  3.1 of the GCC Runtime Library Exception.
+- `libwinpthread-1.dll` is byte-identical (same SHA-256) to the copy
+  shipped in the Debian package `mingw-w64-x86-64-dev` version `12.0.0-5`
+  (source package `mingw-w64`). That package's copyright file licenses
+  `mingw-w64-libraries/winpthreads/*` under the Expat (MIT) license, with
+  these exceptions: `include/pthread.h` and `include/pthread_compat.h`
+  (Lockless Inc., BSD-3-Clause), `src/libgcc/dll_math.c` (BSD-3-Clause), and
+  `src/clock.c` and `src/nanosleep.c` (public domain). The test directory is
+  listed separately and is not part of the library.
+- These three DLLs were therefore taken from the distribution's MinGW-w64
+  toolchain packages, not built from source in this project.
+- License texts: see section 7. The standalone winpthreads license text is
+  *open* because no upstream winpthreads license file was found on the
+  build system.
 
 ### 3.5 LGPL-2.1-or-later components (summary)
 
@@ -135,12 +154,12 @@ configure/meson options and toolchain information needed to rebuild them.
 | # | Item | Status |
 |---|---|---|
 | L1 | State clearly that LGPL libraries are used | Done in this document (sections 3.1–3.3, 3.5) |
-| L2 | Include the LGPL-2.1 license text | *Open* — a `licenses/` folder with the LGPL-2.1 text (mpv `LICENSE.LGPL`, FFmpeg `COPYING.LGPLv2.1`) is planned but not part of this commit |
+| L2 | Include the LGPL-2.1 license text | Done — `licenses/` contains the verbatim LGPL-2.1 texts from FFmpeg n7.1.6 (`COPYING.LGPLv2.1`), mpv (`LICENSE.LGPL`), libplacebo (`LICENSE`) and FriBidi (`COPYING`), plus the license texts of the other bundled components (section 7). *Open*: a standalone upstream winpthreads license text for `libwinpthread-1.dll` was not found |
 | L3 | Copyright notices of each LGPL component | *Open* — per-source copyright notices still to be collected |
 | L4 | State whether the LGPL sources were modified | *Open / unverified* — to be confirmed from the build records |
 | L5 | Dynamic linking and the user's ability to replace the library | Dynamic linking confirmed. Replacement path exists (separate DLLs; `DMP_LIBMPV_PATH`). A replacement test on Windows is *not tested* |
 | L6 | Corresponding source that exactly matches the distributed binaries (FFmpeg, mpv v0.40.0, dependent libraries, build scripts, configure/meson options, toolchain version) | *Open* — provenance, SBOM and native lock exist for the baseline bundle; a pinned source archive and build script for the bundle to be distributed are still required |
-| L7 | How the corresponding source is provided (bundled / download from the same place / written offer valid for three years) | *Pending decision* by the project owner |
+| L7 | How the corresponding source is provided (bundled / download from the same place / written offer valid for three years) | *Pending decision* by the project owner (U3) |
 | L8 | If the application shows copyright information at runtime, include the library notices there | *Open* — existence of such a screen not yet checked |
 | L9 | Relationship between Apache-2.0 components and the LGPL version | *Open* — to be reviewed at the License Gate |
 | L10 | Relinking material for the application (only if LGPL section 6(a) is chosen) | To be re-checked if the shared-library approach of section 6(b) is not used |
@@ -203,9 +222,9 @@ Carried over unchanged from the n7.1.1 baseline `BLD-20260905-NATIVE-002`
 | `libSPIRV-Tools-shared.dll` | SPIRV-Tools (shaderc dependency) | Apache-2.0 (see section 3.3) | `64515c6e324d6842fa2fcc82148ea7c5285cdffd8e6c7bded11ae7be66009e67` |
 | `libspirv-cross-c-shared.dll` | SPIRV-Cross vulkan-sdk-1.3.296.0 | Apache-2.0 | `fc46049acaacc75a2d2aef54372d770982cc2a1bef0860a02ebd4546849da957` |
 | `zlib1.dll` | zlib 1.3.1 | Zlib | `b76a6ab53784d28090b6d36cb22c61befecd8e60ab86532cc97eceebb74c009d` |
-| `libgcc_s_seh-1.dll` | MinGW-w64 / GCC runtime | Not recorded (*open*) | `172cfdc9d83703ec0a0ca2cee08f6cf2a166b801717ee51a56b3a63b36bc2f83` |
-| `libstdc++-6.dll` | MinGW-w64 / GCC runtime | Not recorded (*open*) | `5fe5d4d8f6636eb6f2dc55be99dc5dc8a6c40db1abdf592e84480d1e6985abd0` |
-| `libwinpthread-1.dll` | MinGW-w64 runtime | Not recorded (*open*) | `fc3cd567190f3f24e8201c2e1602f7d1f1e583a572efb7dbd8746d7928538e94` |
+| `libgcc_s_seh-1.dll` | GCC runtime (libgcc), Debian MinGW-w64 GCC runtime package | GPL-3.0-or-later WITH GCC-exception-3.1 | `172cfdc9d83703ec0a0ca2cee08f6cf2a166b801717ee51a56b3a63b36bc2f83` |
+| `libstdc++-6.dll` | GCC C++ runtime (libstdc++-v3), Debian MinGW-w64 GCC runtime package | GPL-3.0-or-later WITH GCC-exception-3.1 | `5fe5d4d8f6636eb6f2dc55be99dc5dc8a6c40db1abdf592e84480d1e6985abd0` |
+| `libwinpthread-1.dll` | mingw-w64 winpthreads, Debian mingw-w64 development package | MIT (Expat), with some BSD-3-Clause and public-domain files (see section 3.4) | `fc3cd567190f3f24e8201c2e1602f7d1f1e583a572efb7dbd8746d7928538e94` |
 
 The six FFmpeg DLL names (SONAME) are unchanged. Compared with the baseline,
 avfilter changed from 10.4.100 to 10.5.100 and avformat from 61.7.100 to
@@ -246,9 +265,52 @@ avfilter changed from 10.4.100 to 10.5.100 and avformat from 61.7.100 to
 
 ## 7. License texts
 
-The full license texts (LGPL-2.1, Apache-2.0, MIT, ISC, Zlib, FTL and
-others as applicable) are planned for a `licenses/` folder. That folder is
-**not** included in this commit (see L2).
+The `licenses/` folder contains verbatim copies of upstream license files
+(byte-identical to the originals; nothing was edited or summarized). The
+table maps each of the 19 bundled DLLs to its license file(s). The mapping
+applies to both the n7.1.1 baseline (section 3) and the n7.1.6 bundle
+(section 5), because the 12 carried-over DLLs are identical and the rebuilt
+FFmpeg and mpv versions keep the same licenses.
+
+| DLL(s) | License | License file(s) |
+|---|---|---|
+| `avcodec-61.dll`, `avformat-61.dll`, `avutil-59.dll`, `avfilter-10.dll`, `swresample-5.dll`, `swscale-8.dll` | LGPL-2.1-or-later | [`licenses/FFmpeg-COPYING.LGPLv2.1`](licenses/FFmpeg-COPYING.LGPLv2.1) |
+| `libmpv-2.dll` | LGPL-2.1-or-later (built with `-Dgpl=false`) | [`licenses/mpv-LICENSE.LGPL`](licenses/mpv-LICENSE.LGPL) |
+| `libplacebo-349.dll` | LGPL-2.1-or-later | [`licenses/libplacebo-LICENSE`](licenses/libplacebo-LICENSE) |
+| `libfribidi-0.dll` | LGPL-2.1-or-later | [`licenses/fribidi-COPYING`](licenses/fribidi-COPYING) |
+| `libass-9.dll` | ISC | [`licenses/libass-COPYING`](licenses/libass-COPYING) |
+| `libfreetype-6.dll` | FTL (dual-licensed; see section 3.3) | [`licenses/FreeType-FTL.TXT`](licenses/FreeType-FTL.TXT) |
+| `libharfbuzz-0.dll` | MIT ("Old MIT") | [`licenses/harfbuzz-COPYING`](licenses/harfbuzz-COPYING) |
+| `libshaderc_shared.dll` | Apache-2.0 | [`licenses/shaderc-LICENSE`](licenses/shaderc-LICENSE) |
+| `libSPIRV-Tools-shared.dll` | Apache-2.0 | [`licenses/SPIRV-Tools-LICENSE`](licenses/SPIRV-Tools-LICENSE) |
+| `libspirv-cross-c-shared.dll` | Apache-2.0 | [`licenses/SPIRV-Cross-LICENSE`](licenses/SPIRV-Cross-LICENSE) |
+| `zlib1.dll` | Zlib | [`licenses/zlib-LICENSE`](licenses/zlib-LICENSE) |
+| `libgcc_s_seh-1.dll`, `libstdc++-6.dll` | GPL-3.0-or-later WITH GCC-exception-3.1 | [`licenses/GPL-3`](licenses/GPL-3), [`licenses/GCC-Runtime-Library-Exception-3.1.txt`](licenses/GCC-Runtime-Library-Exception-3.1.txt) |
+| `libwinpthread-1.dll` | MIT (Expat), with some BSD-3-Clause and public-domain files (section 3.4) | *Open* — no upstream winpthreads license file was found on the build system |
+
+Provenance of the files in `licenses/`:
+
+- FFmpeg: `COPYING.LGPLv2.1` from the FFmpeg n7.1.6 source tree used for the
+  rebuild. (The FFmpeg n7.1.1 copy differs only in form-feed characters.)
+- mpv: `LICENSE.LGPL` from the mpv v0.40.0 source tree.
+- libplacebo, FriBidi, libass, FreeType (`docs/FTL.TXT`), HarfBuzz, shaderc,
+  SPIRV-Tools (the copy vendored by shaderc), SPIRV-Cross and zlib: the
+  license file in each project's source tree used for the baseline build.
+- `GPL-3`: the GNU General Public License version 3 text from the Debian
+  common license files.
+- `GCC-Runtime-Library-Exception-3.1.txt`: the GCC Runtime Library
+  Exception, version 3.1, copied unchanged as a contiguous block from the
+  copyright file of the Debian MinGW-w64 GCC runtime package. No standalone
+  `COPYING.RUNTIME` file was available.
+
+Open items for the License Gate:
+
+- Standalone winpthreads license text for `libwinpthread-1.dll` (*open*).
+- Whether the FreeType FTL credit is required, and where (*pending*,
+  section 3.3).
+- User decisions still pending: how the corresponding source is provided
+  (L7 / U3), the H.264/HEVC patent-codec distribution policy (U2), and the
+  final gate for external release (U4).
 
 ## 8. No warranty
 
