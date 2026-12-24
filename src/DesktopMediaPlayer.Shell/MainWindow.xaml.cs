@@ -434,11 +434,34 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void Play_Click(object sender, RoutedEventArgs e)
     {
-        // S75 Soft: Play at EOF (within 0.25s of end) restarts from 0 (keep-open pause release hypothesis).
-        var duration = _facade?.GetDuration() ?? 0;
-        if (duration > 0 && _facade?.GetPosition() >= duration - 0.25) { _facade?.Seek(0); }
+        if (_facade is null)
+        {
+            return;
+        }
 
-        _facade?.Play();
+        // C1: When unloaded (Idle/Stopped/Error), open the selected playlist item instead of sending Play to an idle engine.
+        var action = PlayRequestPolicy.Decide(
+            _facade.GetState(),
+            _playlist?.Items.Count ?? 0,
+            _playlist?.CurrentIndex ?? -1,
+            out var targetIndex);
+
+        if (action == PlayRequestAction.OpenPlaylistItem)
+        {
+            PlayPlaylistItemAt(targetIndex);
+            return;
+        }
+
+        if (action == PlayRequestAction.NoOpUnloaded)
+        {
+            return;
+        }
+
+        // S75 Soft: Play at EOF (within 0.25s of end) restarts from 0 (keep-open pause release hypothesis).
+        var duration = _facade.GetDuration();
+        if (duration > 0 && _facade.GetPosition() >= duration - 0.25) { _facade.Seek(0); }
+
+        _facade.Play();
         _positionTimer.Start();
         ArmAutoHide();
     }
@@ -2032,13 +2055,23 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void PlaySelectedPlaylistItem()
     {
-        if (_playlist is null || PlaylistList.SelectedIndex < 0)
+        if (PlaylistList.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        PlayPlaylistItemAt(PlaylistList.SelectedIndex);
+    }
+
+    private void PlayPlaylistItemAt(int index)
+    {
+        if (_playlist is null || index < 0 || index >= _playlist.Items.Count)
         {
             return;
         }
 
         PersistResume();
-        _playlist.PlayAt(PlaylistList.SelectedIndex);
+        _playlist.PlayAt(index);
         SyncCurrentPathFromPlaylist();
         RefreshTransportEnabled();
         RefreshPlaylistUi();
