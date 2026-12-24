@@ -22,7 +22,52 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     private readonly SynchronizationContext? _sync;
 
     private Thread? _thread;
-    private nint _mpv;
+    private MpvSafeHandle? _mpv;
+
+    private bool HasMpvHandle => _mpv is { IsInvalid: false, IsClosed: false };
+
+    private nint EngineMpvHandle => _mpv is { IsInvalid: false, IsClosed: false } h ? h.DangerousGetHandle() : nint.Zero;
+
+    private T WithMpvHandle<T>(T fallback, Func<nint, T> read)
+    {
+        lock (_handleGate)
+        {
+            var mpv = _mpv;
+            if (mpv is null || mpv.IsInvalid || mpv.IsClosed)
+            {
+                return fallback;
+            }
+
+            var addedRef = false;
+            try
+            {
+                mpv.DangerousAddRef(ref addedRef);
+                if (!addedRef)
+                {
+                    return fallback;
+                }
+
+                var raw = mpv.DangerousGetHandle();
+                if (raw == nint.Zero)
+                {
+                    return fallback;
+                }
+
+                return read(raw);
+            }
+            catch (ObjectDisposedException)
+            {
+                return fallback;
+            }
+            finally
+            {
+                if (addedRef)
+                {
+                    mpv.DangerousRelease();
+                }
+            }
+        }
+    }
     private nint _wid;
     private PlaybackState _state = PlaybackState.Idle;
     private bool _firstFrameRaised;
@@ -175,7 +220,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         ResetDropBaselines();
         SetState(PlaybackState.Opening);
         _logger.Open(path);
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             if (_wid == nint.Zero)
             {
@@ -204,9 +249,9 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         _transition.OnStopRequested();
         CancelVoTimer();
         var rc = 0;
-        if (_mpv != nint.Zero)
+        if (HasMpvHandle)
         {
-            rc = MpvNative.mpv_command_string(_mpv, "stop");
+            rc = MpvNative.mpv_command_string(EngineMpvHandle, "stop");
             Check(rc, "stop");
         }
 
@@ -219,12 +264,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     public void Play() => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
-        var rc = MpvNative.mpv_set_property_string(_mpv, "pause", "no");
+        var rc = MpvNative.mpv_set_property_string(EngineMpvHandle, "pause", "no");
         Check(rc, "pause=no");
         var next = ResolveCommandState(_state, PlaybackState.Playing, rc);
         if (next != _state)
@@ -235,12 +280,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     public void Pause() => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
-        var rc = MpvNative.mpv_set_property_string(_mpv, "pause", "yes");
+        var rc = MpvNative.mpv_set_property_string(EngineMpvHandle, "pause", "yes");
         Check(rc, "pause=yes");
         var next = ResolveCommandState(_state, PlaybackState.Paused, rc);
         if (next != _state)
@@ -254,12 +299,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         _seekRequestTs = 0;
         _transition.OnStopRequested();
         CancelVoTimer();
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
-        var rc = MpvNative.mpv_command_string(_mpv, "stop");
+        var rc = MpvNative.mpv_command_string(EngineMpvHandle, "stop");
         Check(rc, "stop");
         var next = ResolveCommandState(_state, PlaybackState.Stopped, rc);
         if (next != _state)
@@ -270,13 +315,13 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     public void Seek(double seconds) => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
         var cmd = string.Create(CultureInfo.InvariantCulture, $"seek {seconds} absolute");
-        var rc = MpvNative.mpv_command_string(_mpv, cmd);
+        var rc = MpvNative.mpv_command_string(EngineMpvHandle, cmd);
         Check(rc, "seek");
         if (rc >= 0 && (_state is PlaybackState.Playing or PlaybackState.Paused) && _seekRequestTs == 0)
         {
@@ -289,12 +334,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     public void SeekRelative(double deltaSeconds, SeekPrecision precision) => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
-        var rc = MpvNative.mpv_command_string(_mpv, string.Create(CultureInfo.InvariantCulture, $"seek {deltaSeconds} {(precision == SeekPrecision.Keyframe ? "relative+keyframes" : "relative+exact")}"));
+        var rc = MpvNative.mpv_command_string(EngineMpvHandle, string.Create(CultureInfo.InvariantCulture, $"seek {deltaSeconds} {(precision == SeekPrecision.Keyframe ? "relative+keyframes" : "relative+exact")}"));
         Check(rc, "seek");
         if (rc >= 0 && (_state is PlaybackState.Playing or PlaybackState.Paused) && _seekRequestTs == 0)
         {
@@ -308,13 +353,13 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     public void SetVolume(int volume) => Post(() =>
     {
         _volume = Math.Clamp(volume, 0, 100);
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
         Check(
-            MpvNative.mpv_set_property_string(_mpv, "volume", _volume.ToString(CultureInfo.InvariantCulture)),
+            MpvNative.mpv_set_property_string(EngineMpvHandle, "volume", _volume.ToString(CultureInfo.InvariantCulture)),
             "volume");
     });
 
@@ -337,7 +382,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 return;
             }
 
-            if (_mpv == nint.Zero)
+            if (!HasMpvHandle)
             {
                 if (!CreateAndInitialize())
                 {
@@ -376,7 +421,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     public void FrameStep(int steps) => Post(() =>
     {
-        if (_mpv == nint.Zero || steps == 0)
+        if (!HasMpvHandle || steps == 0)
         {
             return;
         }
@@ -385,72 +430,67 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         for (var i = 0; i < Math.Abs(steps); i++)
         {
             var cmd = steps > 0 ? "frame-step" : "frame-back-step";
-            Check(MpvNative.mpv_command_string(_mpv, cmd), cmd);
+            Check(MpvNative.mpv_command_string(EngineMpvHandle, cmd), cmd);
         }
     });
 
     public void SetMute(bool mute) => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
-        Check(MpvNative.mpv_set_property_string(_mpv, "mute", mute ? "yes" : "no"), "mute");
+        Check(MpvNative.mpv_set_property_string(EngineMpvHandle, "mute", mute ? "yes" : "no"), "mute");
     });
 
-    public bool GetMute() { lock (_handleGate) { return GetMuteCore(); } }
+    public bool GetMute() => WithMpvHandle(false, GetMuteCore);
 
-    private bool GetMuteCore()
+    private bool GetMuteCore(nint mpv)
     {
-        if (_mpv == nint.Zero)
-        {
-            return false;
-        }
-
         // Best-effort sync read; may be slightly stale vs engine thread.
-        var v = MpvNative.GetPropertyAndFree(_mpv, "mute");
+        var v = MpvNative.GetPropertyAndFree(mpv, "mute");
         return string.Equals(v, "yes", StringComparison.OrdinalIgnoreCase);
     }
 
-    public double GetPosition() { lock (_handleGate) { return GetPositionCore(); } }
+    public double GetPosition() => WithMpvHandle(0d, GetPositionCore);
 
-    private double GetPositionCore()
+    private double GetPositionCore(nint mpv)
     {
-        if (_mpv == nint.Zero || !_transition.AcceptsPositionReads)
+        if (!_transition.AcceptsPositionReads)
         {
             return 0;
         }
 
-        var v = MpvNative.GetPropertyAndFree(_mpv, "time-pos");
+        var v = MpvNative.GetPropertyAndFree(mpv, "time-pos");
         return double.TryParse(v, System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
     }
 
-    public double GetDuration() { lock (_handleGate) { return GetDurationCore(); } }
+    public double GetDuration() => WithMpvHandle(0d, GetDurationCore);
 
-    private double GetDurationCore()
+    private double GetDurationCore(nint mpv)
     {
-        if (_mpv == nint.Zero || !_transition.AcceptsPositionReads)
+        if (!_transition.AcceptsPositionReads)
         {
             return 0;
         }
 
-        var v = MpvNative.GetPropertyAndFree(_mpv, "duration");
+        var v = MpvNative.GetPropertyAndFree(mpv, "duration");
         return double.TryParse(v, System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
     }
 
-    public double GetBufferedEndSeconds() { lock (_handleGate) { return GetBufferedEndSecondsCore(); } }
+    public double GetBufferedEndSeconds() => WithMpvHandle(0d, GetBufferedEndSecondsCore);
 
-    private double GetBufferedEndSecondsCore()
+    private double GetBufferedEndSecondsCore(nint mpv)
     {
-        if (_mpv == nint.Zero || !_transition.AcceptsPositionReads)
+        if (!_transition.AcceptsPositionReads)
         {
             return 0;
         }
 
         // S98 KI-030: local file (demuxer-via-network=no) has no meaningful network buffer.
         // Query failure (null/unknown) keeps existing behavior; never assume local.
-        var viaNetwork = MpvNative.GetPropertyAndFree(_mpv, "demuxer-via-network");
+        var viaNetwork = MpvNative.GetPropertyAndFree(mpv, "demuxer-via-network");
         if (string.Equals(viaNetwork, "no", StringComparison.OrdinalIgnoreCase))
         {
             return 0;
@@ -459,11 +499,11 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         static double Parse(string? s) =>
             double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
 
-        var pos = Parse(MpvNative.GetPropertyAndFree(_mpv, "time-pos"));
-        var cache = Parse(MpvNative.GetPropertyAndFree(_mpv, "demuxer-cache-duration"));
+        var pos = Parse(MpvNative.GetPropertyAndFree(mpv, "time-pos"));
+        var cache = Parse(MpvNative.GetPropertyAndFree(mpv, "demuxer-cache-duration"));
         if (cache <= 0)
         {
-            cache = Parse(MpvNative.GetPropertyAndFree(_mpv, "cache-duration"));
+            cache = Parse(MpvNative.GetPropertyAndFree(mpv, "cache-duration"));
         }
 
         // Soft (수석): cache=0 → empty (real property). Do not fake buffer from position alone.
@@ -472,7 +512,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             return 0;
         }
 
-        var dur = Parse(MpvNative.GetPropertyAndFree(_mpv, "duration"));
+        var dur = Parse(MpvNative.GetPropertyAndFree(mpv, "duration"));
         var end = pos + cache;
         if (dur > 0)
         {
@@ -482,17 +522,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         return end;
     }
 
+    public IReadOnlyList<MediaTrackInfo> ListTracks() =>
+        WithMpvHandle<IReadOnlyList<MediaTrackInfo>>(Array.Empty<MediaTrackInfo>(), ListTracksCore);
 
-    public IReadOnlyList<MediaTrackInfo> ListTracks() { lock (_handleGate) { return ListTracksCore(); } }
-
-    private IReadOnlyList<MediaTrackInfo> ListTracksCore()
+    private IReadOnlyList<MediaTrackInfo> ListTracksCore(nint mpv)
     {
-        if (_mpv == nint.Zero)
-        {
-            return Array.Empty<MediaTrackInfo>();
-        }
-
-        var countRaw = MpvNative.GetPropertyAndFree(_mpv, "track-list/count");
+        var countRaw = MpvNative.GetPropertyAndFree(mpv, "track-list/count");
         if (!int.TryParse(countRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count <= 0)
         {
             return Array.Empty<MediaTrackInfo>();
@@ -501,7 +536,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         var list = new List<MediaTrackInfo>(count);
         for (var i = 0; i < count; i++)
         {
-            var type = MpvNative.GetPropertyAndFree(_mpv, $"track-list/{i}/type") ?? string.Empty;
+            var type = MpvNative.GetPropertyAndFree(mpv, $"track-list/{i}/type") ?? string.Empty;
             var kind = type.ToLowerInvariant() switch
             {
                 "audio" => MediaTrackKind.Audio,
@@ -514,15 +549,15 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 continue;
             }
 
-            var idRaw = MpvNative.GetPropertyAndFree(_mpv, $"track-list/{i}/id");
+            var idRaw = MpvNative.GetPropertyAndFree(mpv, $"track-list/{i}/id");
             if (!int.TryParse(idRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
             {
                 continue;
             }
 
-            var title = MpvNative.GetPropertyAndFree(_mpv, $"track-list/{i}/title");
-            var lang = MpvNative.GetPropertyAndFree(_mpv, $"track-list/{i}/lang");
-            var selectedRaw = MpvNative.GetPropertyAndFree(_mpv, $"track-list/{i}/selected");
+            var title = MpvNative.GetPropertyAndFree(mpv, $"track-list/{i}/title");
+            var lang = MpvNative.GetPropertyAndFree(mpv, $"track-list/{i}/lang");
+            var selectedRaw = MpvNative.GetPropertyAndFree(mpv, $"track-list/{i}/selected");
             var selected = string.Equals(selectedRaw, "yes", StringComparison.OrdinalIgnoreCase)
                            || string.Equals(selectedRaw, "true", StringComparison.OrdinalIgnoreCase);
             list.Add(new MediaTrackInfo(kind.Value, id, title, lang, selected));
@@ -533,7 +568,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     public void SelectTrack(MediaTrackKind kind, int id) => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
@@ -551,67 +586,63 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
 
         var value = id <= 0 ? "no" : id.ToString(CultureInfo.InvariantCulture);
-        Check(MpvNative.mpv_set_property_string(_mpv, prop, value), prop);
+        Check(MpvNative.mpv_set_property_string(EngineMpvHandle, prop, value), prop);
     });
 
     public void LoadExternalSubtitle(string path) => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
         var escaped = path.Replace("\\", "/", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
-        Check(MpvNative.mpv_command_string(_mpv, $"sub-add \"{escaped}\""), "sub-add");
+        Check(MpvNative.mpv_command_string(EngineMpvHandle, $"sub-add \"{escaped}\""), "sub-add");
     });
 
     public void SetSubtitleOffset(double seconds) => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
         Check(
-            MpvNative.mpv_set_property_string(_mpv, "sub-delay", seconds.ToString(CultureInfo.InvariantCulture)),
+            MpvNative.mpv_set_property_string(EngineMpvHandle, "sub-delay", seconds.ToString(CultureInfo.InvariantCulture)),
             "sub-delay");
     });
 
     public void Screenshot(string path) => Post(() =>
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
         var escaped = path.Replace("\\", "/", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
-        Check(MpvNative.mpv_command_string(_mpv, $"screenshot-to-file \"{escaped}\""), "screenshot-to-file");
+        Check(MpvNative.mpv_command_string(EngineMpvHandle, $"screenshot-to-file \"{escaped}\""), "screenshot-to-file");
     });
 
 
-    public MediaInfoBasics GetMediaInfo() { lock (_handleGate) { return GetMediaInfoCore(); } }
+    public MediaInfoBasics GetMediaInfo() =>
+        WithMpvHandle(new MediaInfoBasics(null, null, null, null, null, null, null, 0), GetMediaInfoCore);
 
-    private MediaInfoBasics GetMediaInfoCore()
+    private MediaInfoBasics GetMediaInfoCore(nint mpv)
     {
-        if (_mpv == nint.Zero)
-        {
-            return new MediaInfoBasics(null, null, null, null, null, null, null, 0);
-        }
-
         static int? ParseInt(string? s) =>
             int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
 
         static double ParseDouble(string? s) =>
             double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
 
-        var path = MpvNative.GetPropertyAndFree(_mpv, "path");
-        var title = MpvNative.GetPropertyAndFree(_mpv, "media-title");
-        var format = MpvNative.GetPropertyAndFree(_mpv, "file-format");
-        var vcodec = MpvNative.GetPropertyAndFree(_mpv, "video-codec");
-        var acodec = MpvNative.GetPropertyAndFree(_mpv, "audio-codec");
-        var w = ParseInt(MpvNative.GetPropertyAndFree(_mpv, "width"));
-        var h = ParseInt(MpvNative.GetPropertyAndFree(_mpv, "height"));
-        var dur = ParseDouble(MpvNative.GetPropertyAndFree(_mpv, "duration"));
+        var path = MpvNative.GetPropertyAndFree(mpv, "path");
+        var title = MpvNative.GetPropertyAndFree(mpv, "media-title");
+        var format = MpvNative.GetPropertyAndFree(mpv, "file-format");
+        var vcodec = MpvNative.GetPropertyAndFree(mpv, "video-codec");
+        var acodec = MpvNative.GetPropertyAndFree(mpv, "audio-codec");
+        var w = ParseInt(MpvNative.GetPropertyAndFree(mpv, "width"));
+        var h = ParseInt(MpvNative.GetPropertyAndFree(mpv, "height"));
+        var dur = ParseDouble(MpvNative.GetPropertyAndFree(mpv, "duration"));
         return new MediaInfoBasics(path, title, format, vcodec, acodec, w, h, dur);
     }
 
@@ -716,9 +747,10 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
         _logger.Log("info", "native_loaded", loaded ?? "");
 
+        MpvSafeHandle created;
         try
         {
-            _mpv = MpvNative.mpv_create();
+            created = MpvSafeHandle.Create();
             _cscale = CscalePolicy.Lanczos;
         }
         catch (DllNotFoundException ex)
@@ -734,11 +766,17 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             return false;
         }
 
-        if (_mpv == nint.Zero)
+        if (created.IsInvalid)
         {
+            created.Dispose();
             RaiseError("mpv.create", "mpv_create returned null", recoverable: false);
             SetState(PlaybackState.Error);
             return false;
+        }
+
+        lock (_handleGate)
+        {
+            _mpv = created;
         }
 
         ApplyWid();
@@ -777,7 +815,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 #endif
         ApplyGpuPolicy();
 
-        var init = MpvNative.mpv_initialize(_mpv);
+        var init = MpvNative.mpv_initialize(EngineMpvHandle);
         if (init < 0)
         {
             RaiseError("mpv.init", MpvNative.GetErrorString(init), recoverable: false);
@@ -801,7 +839,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private void SetSecurityOption(string name, string value)
     {
-        var rc = MpvNative.mpv_set_option_string(_mpv, name, value);
+        var rc = MpvNative.mpv_set_option_string(EngineMpvHandle, name, value);
         switch (ClassifySecurityOption(name, rc))
         {
             case SecurityOptionResult.Absent:
@@ -815,7 +853,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     }
 
     private string ReadSecurityOption(string name) =>
-        SecurityOptionDisplay(MpvNative.GetPropertyAndFree(_mpv, name), _absentSecurityOptions.Contains(name));
+        SecurityOptionDisplay(MpvNative.GetPropertyAndFree(EngineMpvHandle, name), _absentSecurityOptions.Contains(name));
 
     private int LogNonSecurityFailure(string name, int rc, string phase)
     {
@@ -836,20 +874,20 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     }
 
     private int SetOptionChecked(string name, string value, string phase) =>
-        LogNonSecurityFailure(name, MpvNative.mpv_set_option_string(_mpv, name, value), phase);
+        LogNonSecurityFailure(name, MpvNative.mpv_set_option_string(EngineMpvHandle, name, value), phase);
 
     private int SetPropertyChecked(string name, string value, string phase) =>
-        LogNonSecurityFailure(name, MpvNative.mpv_set_property_string(_mpv, name, value), phase);
+        LogNonSecurityFailure(name, MpvNative.mpv_set_property_string(EngineMpvHandle, name, value), phase);
 
     private int ObservePropertyChecked(ulong replyUserdata, string name, int format) =>
-        LogNonSecurityFailure(name, MpvNative.mpv_observe_property(_mpv, replyUserdata, name, format), "observe");
+        LogNonSecurityFailure(name, MpvNative.mpv_observe_property(EngineMpvHandle, replyUserdata, name, format), "observe");
 
     private int RequestLogMessagesChecked(string minLevel) =>
-        LogNonSecurityFailure("log-level", MpvNative.mpv_request_log_messages(_mpv, minLevel), "log_level");
+        LogNonSecurityFailure("log-level", MpvNative.mpv_request_log_messages(EngineMpvHandle, minLevel), "log_level");
 
     private void ApplyWid()
     {
-        if (_mpv == nint.Zero || _wid == nint.Zero)
+        if (!HasMpvHandle || _wid == nint.Zero)
         {
             return;
         }
@@ -861,14 +899,14 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private void LoadFile(string path)
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
         var escaped = path.Replace("\\", "/", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         var cmd = $"loadfile \"{escaped}\" replace";
-        var rc = MpvNative.mpv_command_string(_mpv, cmd);
+        var rc = MpvNative.mpv_command_string(EngineMpvHandle, cmd);
         if (rc < 0)
         {
             RaiseError("open.failed", MpvNative.GetErrorString(rc), recoverable: true);
@@ -878,14 +916,14 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private void PumpEvents()
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
         for (var i = 0; i < 32; i++)
         {
-            var ptr = MpvNative.mpv_wait_event(_mpv, 0);
+            var ptr = MpvNative.mpv_wait_event(EngineMpvHandle, 0);
             if (ptr == nint.Zero)
             {
                 break;
@@ -1029,7 +1067,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
         else if (string.Equals(name, "pause", StringComparison.Ordinal) && _state is PlaybackState.Playing or PlaybackState.Paused)
         {
-            var paused = MpvNative.GetPropertyAndFree(_mpv, "pause");
+            var paused = MpvNative.GetPropertyAndFree(EngineMpvHandle, "pause");
             if (string.Equals(paused, "yes", StringComparison.OrdinalIgnoreCase))
             {
                 SetState(PlaybackState.Paused);
@@ -1040,21 +1078,21 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             }
         }
         else if (string.Equals(name, "eof-reached", StringComparison.Ordinal)
-                 && string.Equals(MpvNative.GetPropertyAndFree(_mpv, "eof-reached"), "yes", StringComparison.OrdinalIgnoreCase))
+                 && string.Equals(MpvNative.GetPropertyAndFree(EngineMpvHandle, "eof-reached"), "yes", StringComparison.OrdinalIgnoreCase))
         {
-            _logger.Log("info", "eof_reached", $"pos={MpvNative.GetPropertyAndFree(_mpv, "time-pos") ?? "(n/a)"} state={_state}");
+            _logger.Log("info", "eof_reached", $"pos={MpvNative.GetPropertyAndFree(EngineMpvHandle, "time-pos") ?? "(n/a)"} state={_state}");
         }
     }
 
     // A5-b: the only place cscale is set. Re-evaluated on VideoReconfig, window resize (osd-dimensions) and hwdec-current change.
     private void ApplyCscalePolicy(bool logDecision = false)
     {
-        int P(string n) => int.TryParse(MpvNative.GetPropertyAndFree(_mpv, n), out var v) ? v : 0;
+        int P(string n) => int.TryParse(MpvNative.GetPropertyAndFree(EngineMpvHandle, n), out var v) ? v : 0;
         var dispW = P("osd-dimensions/w") - P("osd-dimensions/ml") - P("osd-dimensions/mr");
         var dispH = P("osd-dimensions/h") - P("osd-dimensions/mt") - P("osd-dimensions/mb");
         int srcW = P("video-params/w"), srcH = P("video-params/h");
-        var swFmt = MpvNative.GetPropertyAndFree(_mpv, "video-params/pixelformat");
-        var hwFmt = MpvNative.GetPropertyAndFree(_mpv, "video-params/hw-pixelformat");
+        var swFmt = MpvNative.GetPropertyAndFree(EngineMpvHandle, "video-params/pixelformat");
+        var hwFmt = MpvNative.GetPropertyAndFree(EngineMpvHandle, "video-params/hw-pixelformat");
         var shift = CscalePolicy.ChromaShift(CscalePolicy.EffectivePixelFormat(hwFmt, swFmt));
         var next = CscalePolicy.Decide(dispW, dispH, srcW, srcH, shift);
         var chroma = $"{CscalePolicy.ChromaSize(srcW, shift)}x{CscalePolicy.ChromaSize(srcH, shift)}";
@@ -1063,7 +1101,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         {
             if (logDecision)
             {
-                _logger.Log("info", "cscale_decision", $"decision=diag_override policy={next} cscale={MpvNative.GetPropertyAndFree(_mpv, "cscale") ?? "(n/a)"} override=1");
+                _logger.Log("info", "cscale_decision", $"decision=diag_override policy={next} cscale={MpvNative.GetPropertyAndFree(EngineMpvHandle, "cscale") ?? "(n/a)"} override=1");
             }
 
             return;
@@ -1071,12 +1109,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 #endif
         if (logDecision)
         {
-            string G(string n) => MpvNative.GetPropertyAndFree(_mpv, n) ?? "(n/a)";
+            string G(string n) => MpvNative.GetPropertyAndFree(EngineMpvHandle, n) ?? "(n/a)";
             _logger.Log("info", "cscale_decision", $"decision={next} cur={_cscale} disp={dispW}x{dispH} chroma={chroma} pixelformat={swFmt ?? "(n/a)"} "
                 + $"hw-pixelformat={hwFmt ?? "(n/a)"} scale={G("scale")} cscale={G("cscale")} dscale={G("dscale")} hwdec-current={G("hwdec-current")}");
         }
 
-        if (next == _cscale || MpvNative.mpv_set_property_string(_mpv, "cscale", next) < 0)
+        if (next == _cscale || MpvNative.mpv_set_property_string(EngineMpvHandle, "cscale", next) < 0)
         {
             return;
         }
@@ -1131,12 +1169,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private void ArmVoConfiguredTimeout()
     {
-        if (!_gpuAdapterApplied || _mpv == nint.Zero)
+        if (!_gpuAdapterApplied || !HasMpvHandle)
         {
             return;
         }
 
-        var vid = MpvNative.GetPropertyAndFree(_mpv, "vid");
+        var vid = MpvNative.GetPropertyAndFree(EngineMpvHandle, "vid");
         if (string.IsNullOrEmpty(vid) || string.Equals(vid, "no", StringComparison.OrdinalIgnoreCase))
         {
             return;
@@ -1154,8 +1192,8 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
 
         _voDeadlineUtc = DateTime.MaxValue;
-        if (_mpv == nint.Zero || !GpuFallbackPolicy.IsTimeoutCurrent(_voDeadlineGeneration, Interlocked.Read(ref _loadGeneration))
-            || string.Equals(MpvNative.GetPropertyAndFree(_mpv, "vo-configured"), "yes", StringComparison.OrdinalIgnoreCase))
+        if (!HasMpvHandle || !GpuFallbackPolicy.IsTimeoutCurrent(_voDeadlineGeneration, Interlocked.Read(ref _loadGeneration))
+            || string.Equals(MpvNative.GetPropertyAndFree(EngineMpvHandle, "vo-configured"), "yes", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -1166,7 +1204,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private bool TryGpuFallback(GpuFailureStage stage)
     {
-        if (!_gpuAdapterApplied || _pendingOpen is null || _mpv == nint.Zero
+        if (!_gpuAdapterApplied || _pendingOpen is null || !HasMpvHandle
             || !GpuFallbackPolicy.ShouldRetry(_gpuPreference, stage, _gpuRetried, _firstFrameRaised, _gpuDiagOverride))
         {
             return false;
@@ -1249,7 +1287,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         var ms = (System.Diagnostics.Stopwatch.GetTimestamp() - _seekRequestTs) * 1000L / System.Diagnostics.Stopwatch.Frequency;
         _seekRequestTs = 0;
         var slow = ms >= SeekSlowMs;
-        var hwdec = MpvNative.GetPropertyAndFree(_mpv, "hwdec-current") ?? "(unknown)";
+        var hwdec = MpvNative.GetPropertyAndFree(EngineMpvHandle, "hwdec-current") ?? "(unknown)";
         _logger.Log(slow ? "warn" : "info", "seek_latency", $"ms={ms} slow={slow} seeks={_seekCount} hwdec-current={hwdec}");
     }
 
@@ -1264,7 +1302,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             state = _state;
         }
 
-        if (state != PlaybackState.Playing || _mpv == nint.Zero)
+        if (state != PlaybackState.Playing || !HasMpvHandle)
         {
             return;
         }
@@ -1316,7 +1354,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         foreach (var (key, value) in result.Accepted)
         {
             var applied = _diagAppliedKeys.Contains(key);
-            parts.Add($"{key}=accepted value={value} set={(applied ? "ok" : "failed")} readback={MpvNative.GetPropertyAndFree(_mpv, key) ?? "(n/a)"}");
+            parts.Add($"{key}=accepted value={value} set={(applied ? "ok" : "failed")} readback={MpvNative.GetPropertyAndFree(EngineMpvHandle, key) ?? "(n/a)"}");
         }
 
         foreach (var (key, reason) in result.Rejected)
@@ -1341,7 +1379,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             cpu = proc.TotalProcessorTime;
         }
 
-        long? drop = long.TryParse(MpvNative.GetPropertyAndFree(_mpv, "frame-drop-count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var d) ? d : null;
+        long? drop = long.TryParse(MpvNative.GetPropertyAndFree(EngineMpvHandle, "frame-drop-count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var d) ? d : null;
         if (_diagSummaryUtc == DateTime.MinValue)
         {
             (_diagSummaryUtc, _diagSummaryDrop, _diagSummaryCpu) = (now, drop, cpu);
@@ -1349,7 +1387,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
 
         double? dropRate = drop is long cur && _diagSummaryDrop is long prev && cur >= prev ? (cur - prev) / wall.TotalSeconds : null;
-        var voPasses = MpvNative.GetPropertyAndFree(_mpv, "vo-passes");
+        var voPasses = MpvNative.GetPropertyAndFree(EngineMpvHandle, "vo-passes");
         var freshMs = DiagMpvOptions.SumFreshAvgMs(voPasses);
         var cpuPct = DiagMpvOptions.CpuPercent(cpu - _diagSummaryCpu, wall, Environment.ProcessorCount);
         // vo-drop-rate counts frame-drop-count (VO drops only; decoder drops are not included).
@@ -1361,7 +1399,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private void LogPlaybackMetrics(string phase)
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
@@ -1369,15 +1407,15 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         var now = DateTime.UtcNow;
         _lastMetricsUtc = now;
 
-        var vo = MpvNative.GetPropertyAndFree(_mpv, "current-vo")
-                 ?? MpvNative.GetPropertyAndFree(_mpv, "vo")
+        var vo = MpvNative.GetPropertyAndFree(EngineMpvHandle, "current-vo")
+                 ?? MpvNative.GetPropertyAndFree(EngineMpvHandle, "vo")
                  ?? "(unknown)";
-        var gpuContext = MpvNative.GetPropertyAndFree(_mpv, "gpu-context") ?? "(unknown)";
-        var hwdec = MpvNative.GetPropertyAndFree(_mpv, "hwdec-current") ?? "(unknown)";
-        var frameDropRaw = MpvNative.GetPropertyAndFree(_mpv, "frame-drop-count")
-                           ?? MpvNative.GetPropertyAndFree(_mpv, "drop-frame-count");
-        var decoderDropRaw = MpvNative.GetPropertyAndFree(_mpv, "decoder-frame-drop-count");
-        var voDropRaw = MpvNative.GetPropertyAndFree(_mpv, "vo-delayed-frame-count");
+        var gpuContext = MpvNative.GetPropertyAndFree(EngineMpvHandle, "gpu-context") ?? "(unknown)";
+        var hwdec = MpvNative.GetPropertyAndFree(EngineMpvHandle, "hwdec-current") ?? "(unknown)";
+        var frameDropRaw = MpvNative.GetPropertyAndFree(EngineMpvHandle, "frame-drop-count")
+                           ?? MpvNative.GetPropertyAndFree(EngineMpvHandle, "drop-frame-count");
+        var decoderDropRaw = MpvNative.GetPropertyAndFree(EngineMpvHandle, "decoder-frame-drop-count");
+        var voDropRaw = MpvNative.GetPropertyAndFree(EngineMpvHandle, "vo-delayed-frame-count");
 
         var frameDrop = frameDropRaw ?? "(n/a)";
         var decoderDrop = decoderDropRaw ?? "(n/a)";
@@ -1389,7 +1427,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                                   "video-codec", "estimated-display-fps", "vsync-jitter", "display-sync-active", "dwidth", "dheight", "osd-dimensions/w", "osd-dimensions/h", "hwdec-interop",
                                   "video-params/hw-pixelformat", "scale", "cscale", "dscale" })
         {
-            var val = MpvNative.GetPropertyAndFree(_mpv, key);
+            var val = MpvNative.GetPropertyAndFree(EngineMpvHandle, key);
             if (val != null)
             {
                 deltaPart += $" {key}={val}";
@@ -1463,12 +1501,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private void ReportHwdec()
     {
-        if (_mpv == nint.Zero)
+        if (!HasMpvHandle)
         {
             return;
         }
 
-        var current = MpvNative.GetPropertyAndFree(_mpv, "hwdec-current") ?? "unknown";
+        var current = MpvNative.GetPropertyAndFree(EngineMpvHandle, "hwdec-current") ?? "unknown";
         var active = !string.Equals(current, "no", StringComparison.OrdinalIgnoreCase)
                      && !string.Equals(current, "none", StringComparison.OrdinalIgnoreCase)
                      && !string.IsNullOrWhiteSpace(current)
@@ -1501,7 +1539,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
         _logger.State(state.ToString());
         Raise(o => o.OnStateChanged(state));
-        if (_mpv != nint.Zero)
+        if (HasMpvHandle)
         {
             LogPlaybackMetrics($"state:{state}");
         }
@@ -1556,19 +1594,19 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         _transition.OnStopRequested();
         // S102: atomically take ownership so only one caller destroys the handle.
         // S104: take the handle under _handleGate so no getter is mid-call; destroy outside the lock (no UI-thread wait).
-        nint h;
+        MpvSafeHandle? h;
         lock (_handleGate)
         {
-            h = Interlocked.Exchange(ref _mpv, nint.Zero);
+            h = Interlocked.Exchange(ref _mpv, null);
         }
-        if (h == nint.Zero)
+        if (h is null)
         {
             return;
         }
 
         try
         {
-            MpvNative.mpv_terminate_destroy(h);
+            h.Dispose();
         }
         catch (Exception ex)
         {
@@ -1578,8 +1616,9 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     }
 }
 
-internal static class NativeMethods
+internal static partial class NativeMethods
 {
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool SetWindowPos(nint hwnd, nint hwndInsertAfter, int x, int y, int cx, int cy, uint flags);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowPos(nint hwnd, nint hwndInsertAfter, int x, int y, int cx, int cy, uint flags);
 }
