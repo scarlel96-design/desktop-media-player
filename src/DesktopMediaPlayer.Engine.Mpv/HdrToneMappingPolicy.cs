@@ -136,6 +136,23 @@ public static class HdrToneMappingPolicy
                && !string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// PC2-F2: true when a preemptive renderer downgrade (RendererUnsupportedCurve) newly starts for this
+    /// request, so a skipped mpv call still notifies once; re-evaluating the same downgraded request does not repeat it.
+    /// </summary>
+    public static bool ShouldNotifyPreemptiveDowngrade(
+        ToneMappingFallbackReason newReason,
+        ToneMappingFallbackReason previousReason,
+        ToneMappingMode previousRequested,
+        ToneMappingMode newRequested) =>
+        newReason == ToneMappingFallbackReason.RendererUnsupportedCurve
+        && (previousReason != ToneMappingFallbackReason.RendererUnsupportedCurve
+            || previousRequested != newRequested);
+
+    /// <summary>PC2-F3: after a failed set, reset to "auto" only when the failed target was not already "auto".</summary>
+    public static bool ShouldResetToAutoAfterFailure(string targetCurve) =>
+        !string.Equals(targetCurve, CurveAuto, StringComparison.Ordinal);
+
     public static bool MatchesReadback(string? readback, string targetCurve) =>
         !string.IsNullOrWhiteSpace(readback)
         && string.Equals(readback.Trim(), targetCurve, StringComparison.OrdinalIgnoreCase);

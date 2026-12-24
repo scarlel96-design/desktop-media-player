@@ -163,4 +163,57 @@ public sealed class HdrToneMappingPolicyTests
         Assert.Equal(ToneMappingMode.Spline, step3.EffectiveMode);
         Assert.Equal(ToneMappingFallbackReason.None, step3.FallbackReason);
     }
+
+    [Theory]
+    [InlineData(ToneMappingFallbackReason.None, ToneMappingMode.Bt2390, true)]
+    [InlineData(ToneMappingFallbackReason.SetRejected, ToneMappingMode.Spline, true)]
+    [InlineData(ToneMappingFallbackReason.RendererUnsupportedCurve, ToneMappingMode.Bt2390, true)]
+    [InlineData(ToneMappingFallbackReason.RendererUnsupportedCurve, ToneMappingMode.Spline, false)]
+    public void ShouldNotifyPreemptiveDowngrade_SkippedGpuSpline_NotifiesOnlyWhenDowngradeIsNew(
+        ToneMappingFallbackReason previousReason,
+        ToneMappingMode previousRequested,
+        bool expected)
+    {
+        var resolution = HdrToneMappingPolicy.ResolveCurve(ToneMappingMode.Spline, RendererKind.Gpu);
+        Assert.Equal(ToneMappingFallbackReason.RendererUnsupportedCurve, resolution.FallbackReason);
+        Assert.Equal(
+            expected,
+            HdrToneMappingPolicy.ShouldNotifyPreemptiveDowngrade(
+                resolution.FallbackReason,
+                previousReason,
+                previousRequested,
+                ToneMappingMode.Spline));
+    }
+
+    [Theory]
+    [InlineData(ToneMappingFallbackReason.None)]
+    [InlineData(ToneMappingFallbackReason.RendererUnsupported)]
+    [InlineData(ToneMappingFallbackReason.SetRejected)]
+    public void ShouldNotifyPreemptiveDowngrade_WithoutPreemptiveDowngrade_ReturnsFalse(ToneMappingFallbackReason newReason)
+    {
+        Assert.False(HdrToneMappingPolicy.ShouldNotifyPreemptiveDowngrade(
+            newReason,
+            ToneMappingFallbackReason.None,
+            ToneMappingMode.Auto,
+            ToneMappingMode.Spline));
+    }
+
+    [Theory]
+    [InlineData("bt.2390", true)]
+    [InlineData("spline", true)]
+    [InlineData("reinhard", true)]
+    [InlineData("clip", true)]
+    [InlineData("auto", false)]
+    public void ShouldResetToAutoAfterFailure_SkipsRedundantResetWhenTargetIsAuto(string targetCurve, bool expected)
+    {
+        Assert.Equal(expected, HdrToneMappingPolicy.ShouldResetToAutoAfterFailure(targetCurve));
+    }
+
+    [Fact]
+    public void ShouldResetToAutoAfterFailure_AutoModeTarget_IsCurveAuto()
+    {
+        var target = HdrToneMappingPolicy.ResolveCurve(ToneMappingMode.Auto, RendererKind.GpuNext).TargetCurve;
+        Assert.Equal(HdrToneMappingPolicy.CurveAuto, target);
+        Assert.False(HdrToneMappingPolicy.ShouldResetToAutoAfterFailure(target));
+    }
 }

@@ -2207,8 +2207,11 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
 
         bool skipMpvCall;
         bool rendererChangedBefore;
+        bool notifySkippedDowngrade;
         lock (_renderGate)
         {
+            var previousFallbackReason = _toneMappingFallbackReason;
+            var previousRequested = _requestedToneMapping;
             rendererChangedBefore = renderer != _rendererKind;
             _rendererKind = renderer;
             _requestedToneMapping = normalized;
@@ -2221,10 +2224,22 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
                 _effectiveToneMapping = resolution.EffectiveMode;
                 _toneMappingFallbackReason = resolution.FallbackReason;
             }
+
+            notifySkippedDowngrade = skipMpvCall
+                && HdrToneMappingPolicy.ShouldNotifyPreemptiveDowngrade(
+                    resolution.FallbackReason,
+                    previousFallbackReason,
+                    previousRequested,
+                    normalized);
         }
 
         if (skipMpvCall)
         {
+            if (notifySkippedDowngrade)
+            {
+                RaiseRender(o => o.OnToneMappingFallback(normalized, resolution.EffectiveMode, resolution.FallbackReason));
+            }
+
             NotifyRenderStateIfChanged(rendererChangedBefore, contentChanged: false);
             return resolution.EffectiveMode;
         }
@@ -2235,7 +2250,8 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
             {
                 var setRc = MpvNative.mpv_set_property_string(h, "tone-mapping", resolution.TargetCurve);
                 var rb = MpvNative.GetPropertyAndFree(h, "tone-mapping");
-                if (setRc < 0 || !HdrToneMappingPolicy.MatchesReadback(rb, resolution.TargetCurve))
+                if ((setRc < 0 || !HdrToneMappingPolicy.MatchesReadback(rb, resolution.TargetCurve))
+                    && HdrToneMappingPolicy.ShouldResetToAutoAfterFailure(resolution.TargetCurve))
                 {
                     _ = MpvNative.mpv_set_property_string(h, "tone-mapping", HdrToneMappingPolicy.CurveAuto);
                 }
