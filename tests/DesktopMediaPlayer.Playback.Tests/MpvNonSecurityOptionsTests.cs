@@ -91,6 +91,6 @@ public sealed class MpvNonSecurityOptionsTests
     public void ShouldLogEndFile_SkipsOnlyStale()
     {
         Assert.False(MpvPlaybackEngine.ShouldLogEndFile(EndFileAction.IgnoreStale));
-        Assert.True(MpvPlaybackEngine.ShouldLogEndFile(EndFileAction.Process));
+        Assert.True(MpvPlaybackEngine.ShouldLogEndFile(EndFileAction.Apply));
     }
 }
