@@ -125,3 +125,61 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         Calls.Add("Dispose");
     }
 }
+
+internal sealed class FakeAudioPlaybackEngine : IPlaybackEngine, IAudioControl
+{
+    private readonly FakePlaybackEngine _inner = new();
+    private AudioPreset _requested = AudioPreset.Off;
+    private AudioPreset _effective = AudioPreset.Off;
+    private IReadOnlyList<AudioDeviceInfo> _devices = Array.Empty<AudioDeviceInfo>();
+
+    public Func<AudioPreset, AudioPreset>? OnSetSoundPreset { get; set; }
+    public bool FilterFailed { get; set; }
+    public bool OutputUnavailable { get; set; }
+    public bool HasAudioTrack { get; set; } = true;
+    public List<AudioPreset> SoundPresetCalls { get; } = new();
+
+    public void SetDevices(IReadOnlyList<AudioDeviceInfo> devices) => _devices = devices;
+
+    public AudioPreset SetSoundPreset(AudioPreset preset)
+    {
+        SoundPresetCalls.Add(preset);
+        _requested = preset;
+        _effective = OnSetSoundPreset is not null ? OnSetSoundPreset(preset) : preset;
+        return _effective;
+    }
+
+    public AudioControlState GetAudioControlState() => new(
+        _requested,
+        _effective,
+        FilterFailed,
+        OutputUnavailable,
+        null,
+        HasAudioTrack,
+        _inner.GetState());
+
+    public IReadOnlyList<AudioDeviceInfo> ListAudioDevices() => _devices;
+
+    public void Open(string path) => _inner.Open(path);
+    public void Play() => _inner.Play();
+    public void Pause() => _inner.Pause();
+    public void Stop() => _inner.Stop();
+    public void Close() => _inner.Close();
+    public void Seek(double positionSeconds) => _inner.Seek(positionSeconds);
+    public void SeekRelative(double deltaSeconds, SeekPrecision precision = SeekPrecision.Keyframe) => _inner.SeekRelative(deltaSeconds, precision);
+    public void FrameStep(int frames) => _inner.FrameStep(frames);
+    public void SetVolume(int volume0To100) => _inner.SetVolume(volume0To100);
+    public void SetMute(bool mute) => _inner.SetMute(mute);
+    public bool GetMute() => _inner.GetMute();
+    public PlaybackState GetState() => _inner.GetState();
+    public double GetPosition() => _inner.GetPosition();
+    public double GetDuration() => _inner.GetDuration();
+    public IReadOnlyList<MediaTrackInfo> ListTracks() => _inner.ListTracks();
+    public void SelectTrack(MediaTrackKind kind, int id) => _inner.SelectTrack(kind, id);
+    public void LoadExternalSubtitle(string path) => _inner.LoadExternalSubtitle(path);
+    public void SetSubtitleOffset(double seconds) => _inner.SetSubtitleOffset(seconds);
+    public void Screenshot(string path) => _inner.Screenshot(path);
+    public MediaInfoBasics GetMediaInfo() => _inner.GetMediaInfo();
+    public double GetBufferedEndSeconds() => _inner.GetBufferedEndSeconds();
+    public void Dispose() => _inner.Dispose();
+}

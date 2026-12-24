@@ -58,6 +58,34 @@
             <Button Content="✕" Width="28" Height="28" HorizontalAlignment="Right"
                     Click="CloseTrackFlyout_Click" Background="Transparent" BorderThickness="0" Foreground="#CCC"/>
           </DockPanel>
+          <Border x:Name="AudioSoundSection" DockPanel.Dock="Bottom" Margin="0,8,0,0"
+                  BorderBrush="{DynamicResource Lumen.Border.SubtleBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0"
+                  Visibility="Collapsed">
+            <StackPanel>
+              <DockPanel x:Name="AudioSoundHeader" Margin="8,0,8,4">
+                <TextBlock x:Name="AudioSoundTitleText" Text="사운드"
+                           FontSize="{DynamicResource Lumen.Type.Caption}"
+                           Foreground="{DynamicResource Lumen.Text.SecondaryBrush}"/>
+                <TextBlock x:Name="AudioSoundCurrentText" HorizontalAlignment="Right" Text="끄기"
+                           FontSize="{DynamicResource Lumen.Type.Caption}"
+                           Foreground="{DynamicResource Lumen.Text.SecondaryBrush}"/>
+              </DockPanel>
+              <RadioButton x:Name="AudioSoundOffOption" GroupName="AudioSoundPreset" Content="끄기" Height="32" Padding="8,0"
+                           AutomationProperties.Name="사운드: 끄기" Checked="AudioSoundOption_Checked"/>
+              <RadioButton x:Name="AudioSoundNightOption" GroupName="AudioSoundPreset" Content="야간" Height="32" Padding="8,0"
+                           AutomationProperties.Name="사운드: 야간" Checked="AudioSoundOption_Checked"/>
+              <RadioButton x:Name="AudioSoundDialogueOption" GroupName="AudioSoundPreset" Content="대화 강조" Height="32" Padding="8,0"
+                           AutomationProperties.Name="사운드: 대화 강조" Checked="AudioSoundOption_Checked"/>
+              <RadioButton x:Name="AudioSoundLoudnessOption" GroupName="AudioSoundPreset" Content="음량 균일화" Height="32" Padding="8,0"
+                           AutomationProperties.Name="사운드: 음량 균일화" Checked="AudioSoundOption_Checked"/>
+              <TextBlock x:Name="AudioSoundStatusText" Margin="8,4,8,0" TextWrapping="Wrap" Visibility="Collapsed"
+                         FontSize="{DynamicResource Lumen.Type.Caption}"
+                         Foreground="{DynamicResource Lumen.Text.TertiaryBrush}"/>
+              <TextBlock x:Name="AudioOutputDeviceText" Margin="8,4,8,0" Text="출력: 기본 장치" TextTrimming="None"
+                         FontSize="{DynamicResource Lumen.Type.Caption}"
+                         Foreground="{DynamicResource Lumen.Text.SecondaryBrush}"/>
+            </StackPanel>
+          </Border>
           <Button x:Name="LoadSubButton" DockPanel.Dock="Bottom" Content="Load external subtitle…"
                   Margin="0,8,0,0" Click="LoadExternalSub_Click" Visibility="Collapsed"/>
           <ListBox x:Name="TrackList"

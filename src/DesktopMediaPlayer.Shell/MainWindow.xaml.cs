@@ -21,7 +21,7 @@ namespace DesktopMediaPlayer.Shell;
 /// Phase A Shell: UX-001 chrome through S19 (theme prefs Soft).
 /// Facade-only. Blur OFF. No settings search / P1.
 /// </summary>
-public partial class MainWindow : Window, IPlaybackObserver
+public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserver
 {
     private readonly DispatcherTimer _positionTimer;
     private readonly DispatcherTimer _autoHideTimer;
@@ -52,6 +52,13 @@ public partial class MainWindow : Window, IPlaybackObserver
     private const double SubtitleOffsetStepSeconds = 0.1;
     private static readonly TimeSpan OsdVisible = TimeSpan.FromSeconds(1.2);
     private UiPrefs _uiPrefs = UiPrefs.Default;
+    private AudioPrefs _audioPrefs = AudioPrefs.Default;
+    private AudioPreset _soundPreset = AudioPreset.Off;
+    private bool _soundPresetFailed;
+    private bool _suppressSoundOptionEvent;
+    private bool _audioErrorShown;
+    private readonly AudioOutputNoticePolicy _audioNoticePolicy = new();
+    private readonly DispatcherTimer _audioNoticeTimer;
     private bool _isDarkTheme = true;
     private bool _hwndInitialized;
     private bool _backdropFallbackLogged;
@@ -79,6 +86,13 @@ public partial class MainWindow : Window, IPlaybackObserver
         };
 
         _uiPrefs = UiPrefsStore.LoadOrCreate(log: LogUiPrefs);
+        _audioPrefs = AudioPrefsStore.LoadOrCreate(log: LogAudioPrefs);
+        _soundPreset = _audioPrefs.SoundPreset;
+        _audioNoticeTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(AudioOutputNoticePolicy.CoalesceWindowMs)
+        };
+        _audioNoticeTimer.Tick += AudioNoticeTimer_Tick;
         _osdHoldTimer = new DispatcherTimer
         {
             Interval = OsdVisible
@@ -163,6 +177,8 @@ public partial class MainWindow : Window, IPlaybackObserver
         }
 
         _facade.AddObserver(this);
+        _facade.AddAudioObserver(this);
+        _facade.SetSoundPreset(_soundPreset);
         RefreshTransportEnabled();
         ApplyPersistedVolumePrefs();
         ApplyPersistedPlaylistPrefs();
@@ -1527,6 +1543,7 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void ShowError(string message)
     {
+        _audioErrorShown = false;
         SetOpeningSpinner(false);
         ErrorText.Text = message;
         ErrorText.Visibility = Visibility.Visible;
@@ -1921,12 +1938,215 @@ public partial class MainWindow : Window, IPlaybackObserver
     {
         ToggleTrackFlyout(MediaTrackKind.Subtitle, "Subtitles (engine layer)");
         LoadSubButton.Visibility = Visibility.Visible;
+        AudioSoundSection.Visibility = Visibility.Collapsed;
     }
 
     private void Audio_Click(object sender, RoutedEventArgs e)
     {
         ToggleTrackFlyout(MediaTrackKind.Audio, "Audio tracks");
         LoadSubButton.Visibility = Visibility.Collapsed;
+        AudioSoundSection.Visibility = Visibility.Visible;
+        RefreshAudioSoundSection();
+    }
+
+    private void AudioSoundOption_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_suppressSoundOptionEvent || _facade is null)
+        {
+            return;
+        }
+
+        AudioPreset requested;
+        if (ReferenceEquals(sender, AudioSoundNightOption))
+        {
+            requested = AudioPreset.Night;
+        }
+        else if (ReferenceEquals(sender, AudioSoundDialogueOption))
+        {
+            requested = AudioPreset.Voice;
+        }
+        else if (ReferenceEquals(sender, AudioSoundLoudnessOption))
+        {
+            requested = AudioPreset.Loudness;
+        }
+        else
+        {
+            requested = AudioPreset.Off;
+        }
+
+        if (!_soundPresetFailed && requested == _soundPreset)
+        {
+            return;
+        }
+
+        AudioSoundCurrentText.Text = "적용 중";
+        var effective = _facade.SetSoundPreset(requested);
+        _soundPreset = effective;
+        if (effective == requested)
+        {
+            _soundPresetFailed = false;
+            _audioPrefs = new AudioPrefs(effective);
+            AudioPrefsStore.Persist(_audioPrefs, log: LogAudioPrefs);
+            RefreshAudioSoundSection();
+            ShowOsd(AudioOutputNoticePolicy.FormatPresetOsd(effective));
+        }
+        else
+        {
+            _soundPresetFailed = true;
+            RefreshAudioSoundSection();
+        }
+    }
+
+    private void RefreshAudioSoundSection()
+    {
+        var state = _facade?.GetAudioControlState();
+        var effective = state?.EffectivePreset ?? _soundPreset;
+        var failed = state?.FilterFailed ?? _soundPresetFailed;
+        var unavailable = state?.OutputUnavailable ?? false;
+        var playbackState = state?.PlaybackState ?? PlaybackState.Idle;
+        var hasAudioTrack = state?.HasAudioTrack ?? false;
+
+        _suppressSoundOptionEvent = true;
+        try
+        {
+            AudioSoundOffOption.IsChecked = effective == AudioPreset.Off;
+            AudioSoundNightOption.IsChecked = effective == AudioPreset.Night;
+            AudioSoundDialogueOption.IsChecked = effective == AudioPreset.Voice;
+            AudioSoundLoudnessOption.IsChecked = effective == AudioPreset.Loudness;
+            AudioSoundCurrentText.Text = AudioOutputNoticePolicy.FormatPresetLabel(effective);
+            AudioOutputDeviceText.Text = $"출력: {DeviceNameFormatter.MiddleEllipsis(state?.CurrentOutputDescription)}";
+
+            bool optionsEnabled;
+            string? statusMessage = null;
+            if (unavailable)
+            {
+                optionsEnabled = false;
+                statusMessage = AudioOutputNoticePolicy.UnavailableErrorMessage;
+            }
+            else if (playbackState is PlaybackState.Idle or PlaybackState.Stopped)
+            {
+                optionsEnabled = false;
+                statusMessage = "미디어를 열면 사운드 설정을 바꿀 수 있습니다";
+            }
+            else if (playbackState == PlaybackState.Opening)
+            {
+                optionsEnabled = false;
+            }
+            else if (!hasAudioTrack)
+            {
+                optionsEnabled = false;
+                statusMessage = "오디오 트랙이 없습니다";
+            }
+            else
+            {
+                optionsEnabled = true;
+                if (failed)
+                {
+                    statusMessage = AudioOutputNoticePolicy.PresetFallbackMessage;
+                }
+            }
+
+            AudioSoundOffOption.IsEnabled = optionsEnabled;
+            AudioSoundNightOption.IsEnabled = optionsEnabled;
+            AudioSoundDialogueOption.IsEnabled = optionsEnabled;
+            AudioSoundLoudnessOption.IsEnabled = optionsEnabled;
+
+            if (string.IsNullOrEmpty(statusMessage))
+            {
+                AudioSoundStatusText.Text = string.Empty;
+                AudioSoundStatusText.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                AudioSoundStatusText.Text = statusMessage;
+                AudioSoundStatusText.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            _suppressSoundOptionEvent = false;
+        }
+    }
+
+    public void OnAudioOutputChanged(AudioOutputChange change)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_flyoutKind == MediaTrackKind.Audio && _flyoutState.TrackOpen)
+            {
+                RefreshAudioSoundSection();
+            }
+
+            if (_audioNoticePolicy.Enqueue(change))
+            {
+                _audioNoticeTimer.Stop();
+                _audioNoticeTimer.Start();
+            }
+        });
+    }
+
+    public void OnSoundPresetFallback(AudioPreset requested, AudioPreset effective, SoundPresetFallbackReason reason)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _soundPreset = effective;
+            _soundPresetFailed = true;
+            if (_flyoutKind == MediaTrackKind.Audio && _flyoutState.TrackOpen)
+            {
+                RefreshAudioSoundSection();
+            }
+
+            if (ErrorText.Visibility != Visibility.Visible)
+            {
+                ShowOsd(AudioOutputNoticePolicy.PresetFallbackMessage);
+            }
+        });
+    }
+
+    private void AudioNoticeTimer_Tick(object? sender, EventArgs e)
+    {
+        _audioNoticeTimer.Stop();
+        var decision = _audioNoticePolicy.FlushImmediate(ErrorText.Visibility == Visibility.Visible);
+        switch (decision.Kind)
+        {
+            case AudioNoticeActionKind.ShowErrorText:
+                _audioErrorShown = true;
+                ErrorText.Text = decision.Message ?? AudioOutputNoticePolicy.UnavailableErrorMessage;
+                ErrorText.Visibility = Visibility.Visible;
+                ShowChrome();
+                break;
+            case AudioNoticeActionKind.ClearErrorTextAndShowOsd:
+                if (_audioErrorShown)
+                {
+                    ErrorText.Text = string.Empty;
+                    ErrorText.Visibility = Visibility.Collapsed;
+                    _audioErrorShown = false;
+                }
+
+                if (ErrorText.Visibility != Visibility.Visible && !string.IsNullOrEmpty(decision.Message))
+                {
+                    ShowOsd(decision.Message);
+                }
+
+                break;
+            case AudioNoticeActionKind.ShowOsd:
+                if (ErrorText.Visibility != Visibility.Visible && !string.IsNullOrEmpty(decision.Message))
+                {
+                    ShowOsd(decision.Message);
+                }
+
+                break;
+        }
+
+        if (_flyoutKind == MediaTrackKind.Audio && _flyoutState.TrackOpen)
+        {
+            RefreshAudioSoundSection();
+        }
+    }
+
+    private static void LogAudioPrefs(string level, string code, string detail)
+    {
+        (Application.Current as App)?.Logger?.Log(level, code, detail);
     }
 
     private void CloseTrackFlyout_Click(object sender, RoutedEventArgs e)
@@ -2842,6 +3062,16 @@ public partial class MainWindow : Window, IPlaybackObserver
             var playing = state == PlaybackState.Playing;
             if (TryFindResource(playing ? "Lumen.Icon.Pause" : "Lumen.Icon.Play") is Geometry icon) PlayButton.Content = icon;
             PlayButton.ToolTip = playing ? "Pause" : "Play";
+            if (state == PlaybackState.Playing)
+            {
+                _audioNoticePolicy.MarkFirstMediaLoaded();
+            }
+
+            if (_flyoutKind == MediaTrackKind.Audio && _flyoutState.TrackOpen)
+            {
+                RefreshAudioSoundSection();
+            }
+
             RefreshTransportEnabled();
             RefreshPlaylistUi();
             SyncMuteFromEngine();
@@ -2989,10 +3219,13 @@ public partial class MainWindow : Window, IPlaybackObserver
         _positionTimer.Stop();
         _autoHideTimer.Stop();
         _osdHoldTimer.Stop();
+        _audioNoticeTimer.Stop();
+        _audioNoticePolicy.ResetPending();
         SetOpeningSpinner(false);
         try
         {
             _facade?.RenderHost?.Detach();
+            _facade?.RemoveAudioObserver(this);
             _facade?.RemoveObserver(this);
         }
         catch (System.Exception ex)

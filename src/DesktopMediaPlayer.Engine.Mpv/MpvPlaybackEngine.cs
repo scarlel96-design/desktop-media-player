@@ -11,13 +11,21 @@ namespace DesktopMediaPlayer.Engine.Mpv;
 /// <summary>
 /// libmpv engine host. UI thread posts commands; a dedicated engine thread owns the mpv handle.
 /// </summary>
-public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, ISeekTelemetry
+public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, ISeekTelemetry, IAudioControl
 {
     private readonly SpikeLogger _logger;
     private readonly ConcurrentQueue<Action> _queue = new();
     private readonly AutoResetEvent _wake = new(false);
     private readonly CancellationTokenSource _cts = new();
     private readonly object _stateGate = new();
+    private readonly object _audioGate = new();
+    private AudioPreset _requestedPreset = AudioPreset.Off;
+    private AudioPreset _effectivePreset = AudioPreset.Off;
+    private AudioPreset? _pendingPreset;
+    private string _appliedAf = string.Empty;
+    private bool _filterFailed;
+    private readonly AudioDeviceMonitor _audioDeviceMonitor = new();
+    private volatile IAudioControlObserver? _audioObserver;
     // S104 C2: serializes UI-thread handle reads with DestroyMpv handle release.
     private readonly object _handleGate = new();
     private readonly SynchronizationContext? _sync;
@@ -197,6 +205,13 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
             };
 
     public IPlaybackObserver? Observer { get; set; }
+
+    /// <summary>Phase C-3 additive audio observer. Invoked outside locks.</summary>
+    public IAudioControlObserver? AudioObserver
+    {
+        get => _audioObserver;
+        set => _audioObserver = value;
+    }
 
     public IRenderHost RenderHost { get; }
 
@@ -939,7 +954,11 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
         ObservePropertyChecked(2, "hwdec-current", MpvFormat.String);
         ObservePropertyChecked(3, "eof-reached", MpvFormat.Flag);
         ObservePropertyChecked(4, "osd-dimensions", MpvFormat.None);
+        ObservePropertyChecked(5, "audio-device-list", MpvFormat.None);
+        ObservePropertyChecked(6, "current-ao", MpvFormat.String);
         SetPropertyChecked("volume", _volume.ToString(CultureInfo.InvariantCulture), "post_init");
+        HandleAudioDeviceListRaw(MpvNative.GetPropertyAndFree(EngineMpvHandle, "audio-device-list"));
+        ApplyPendingSoundPresetOnEngineThread();
         _logger.Log("info", "sec_options", $"ytdl={ReadSecurityOption("ytdl")} load-scripts={ReadSecurityOption("load-scripts")} hwdec-codecs={ReadSecurityOption("hwdec-codecs")}");
 #if DMP_DIAG
         LogDiagOptions(diag);
@@ -1095,6 +1114,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
                 }
 #endif
                 SetState(PlaybackState.Playing);
+                ReverifySoundPresetOnFileLoaded();
                 ArmVoConfiguredTimeout();
                 break;
             case MpvEventIds.EndFile:
@@ -1145,14 +1165,19 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
                 }
                 break;
             case MpvEventIds.LogMessage:
-#if DMP_DIAG
-                // mpv_event_log_message { prefix, level, text, log_level }: log only d3d11 "Device Name:" lines.
-                if (evt.data != nint.Zero
-                    && DiagMpvOptions.TryParseDeviceName(Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(evt.data, 2 * nint.Size)), out var deviceName))
+                if (evt.data != nint.Zero)
                 {
-                    _logger.Log("info", "gpu_device", $"name={PathMask.MaskText(deviceName)}");
-                }
+                    var logPrefix = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(evt.data, 0));
+                    var logText = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(evt.data, 2 * nint.Size));
+                    HandleAudioFailureLog(logPrefix, logText);
+#if DMP_DIAG
+                    // mpv_event_log_message { prefix, level, text, log_level }: log only d3d11 "Device Name:" lines.
+                    if (DiagMpvOptions.TryParseDeviceName(logText, out var deviceName))
+                    {
+                        _logger.Log("info", "gpu_device", $"name={PathMask.MaskText(deviceName)}");
+                    }
 #endif
+                }
                 break;
             case MpvEventIds.PropertyChange:
                 HandlePropertyChange(evt.data);
@@ -1197,6 +1222,15 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
                  && string.Equals(MpvNative.GetPropertyAndFree(EngineMpvHandle, "eof-reached"), "yes", StringComparison.OrdinalIgnoreCase))
         {
             _logger.Log("info", "eof_reached", $"pos={MpvNative.GetPropertyAndFree(EngineMpvHandle, "time-pos") ?? "(n/a)"} state={_state}");
+        }
+        else if (string.Equals(name, "audio-device-list", StringComparison.Ordinal))
+        {
+            HandleAudioDeviceListRaw(MpvNative.GetPropertyAndFree(EngineMpvHandle, "audio-device-list"));
+        }
+        else if (string.Equals(name, "current-ao", StringComparison.Ordinal))
+        {
+            var ao = MpvNative.GetPropertyAndFree(EngineMpvHandle, "current-ao");
+            _logger.Log("info", "audio_ao_changed", $"active={(!string.IsNullOrWhiteSpace(ao) ? "yes" : "no")}");
         }
     }
 
@@ -1680,6 +1714,279 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
     {
         _logger.Error(code, message, recoverable);
         Raise(o => o.OnError(code, message, recoverable));
+    }
+
+    // --- Phase C-3: IAudioControl ---
+
+    public AudioPreset SetSoundPreset(AudioPreset preset)
+    {
+        if (_disposed)
+        {
+            return AudioPreset.Off;
+        }
+
+        var normalized = Enum.IsDefined(preset) ? preset : AudioPreset.Off;
+        if (!HasMpvHandle)
+        {
+            lock (_audioGate)
+            {
+                _requestedPreset = normalized;
+                _pendingPreset = normalized;
+                _effectivePreset = normalized;
+                _filterFailed = false;
+            }
+
+            return normalized;
+        }
+
+        return ApplySoundPresetWithHandle(normalized, stage: "set");
+    }
+
+    public AudioControlState GetAudioControlState()
+    {
+        AudioPreset req;
+        AudioPreset eff;
+        bool failed;
+        bool unavailable;
+        lock (_audioGate)
+        {
+            req = _requestedPreset;
+            eff = _effectivePreset;
+            failed = _filterFailed;
+            unavailable = _audioDeviceMonitor.IsUnavailable;
+        }
+
+        var playbackState = GetState();
+        var hasAudio = HasMpvHandle
+            && playbackState is not (PlaybackState.Idle or PlaybackState.Stopped)
+            && ListTracks().Any(t => t.Kind == MediaTrackKind.Audio);
+
+        return new AudioControlState(
+            RequestedPreset: req,
+            EffectivePreset: eff,
+            FilterFailed: failed,
+            OutputUnavailable: unavailable,
+            CurrentOutputDescription: null,
+            HasAudioTrack: hasAudio,
+            PlaybackState: playbackState);
+    }
+
+    public IReadOnlyList<AudioDeviceInfo> ListAudioDevices()
+    {
+        lock (_audioGate)
+        {
+            return _audioDeviceMonitor.CurrentDevices;
+        }
+    }
+
+    private void ApplyPendingSoundPresetOnEngineThread()
+    {
+        AudioPreset? pending;
+        lock (_audioGate)
+        {
+            pending = _pendingPreset;
+            _pendingPreset = null;
+        }
+
+        if (pending is { } p && p != AudioPreset.Off)
+        {
+            ApplySoundPresetWithHandle(p, stage: "init");
+        }
+    }
+
+    private void ReverifySoundPresetOnFileLoaded()
+    {
+        AudioPreset eff;
+        string applied;
+        lock (_audioGate)
+        {
+            eff = _effectivePreset;
+            applied = _appliedAf;
+        }
+
+        if (eff == AudioPreset.Off || string.IsNullOrEmpty(applied) || !HasMpvHandle)
+        {
+            return;
+        }
+
+        var readback = MpvNative.GetPropertyAndFree(EngineMpvHandle, "af");
+        var matched = AudioFilterPolicy.MatchesReadback(readback, applied);
+        _logger.Log("info", "audio_filter_readback", $"preset={eff} stage=file_loaded matched={(matched ? "yes" : "no")}");
+    }
+
+    private AudioPreset ApplySoundPresetWithHandle(AudioPreset preset, string stage)
+    {
+        var target = AudioFilterPolicy.BuildAf(preset);
+        if (preset != AudioPreset.Off && string.IsNullOrEmpty(target))
+        {
+            lock (_audioGate)
+            {
+                _requestedPreset = preset;
+                _effectivePreset = AudioPreset.Off;
+                _appliedAf = string.Empty;
+                _filterFailed = true;
+            }
+
+            _logger.Log("warn", "audio_filter_fallback", $"preset={preset} rc=-1 stage=policy");
+            RaiseAudio(o => o.OnSoundPresetFallback(preset, AudioPreset.Off, SoundPresetFallbackReason.SetRejected));
+            return AudioPreset.Off;
+        }
+
+        lock (_audioGate)
+        {
+            _requestedPreset = preset;
+            _pendingPreset = null;
+            if (!_filterFailed && string.Equals(target, _appliedAf, StringComparison.Ordinal))
+            {
+                _effectivePreset = preset;
+                return preset;
+            }
+        }
+
+        var (hasHandle, rc, readback) = WithMpvHandle(
+            (false, -1, (string?)null),
+            h =>
+            {
+                var setRc = MpvNative.mpv_set_property_string(h, "af", target);
+                var rb = MpvNative.GetPropertyAndFree(h, "af");
+                if (setRc < 0)
+                {
+                    _ = MpvNative.mpv_set_property_string(h, "af", string.Empty);
+                }
+
+                return (true, setRc, rb);
+            });
+
+        if (!hasHandle)
+        {
+            lock (_audioGate)
+            {
+                _pendingPreset = preset;
+            }
+
+            return preset;
+        }
+
+        var matched = AudioFilterPolicy.MatchesReadback(readback, target);
+        _logger.Log("info", "audio_filter_readback", $"preset={preset} stage={stage} rc={rc} matched={(matched ? "yes" : "no")}");
+
+        // SAA14 §4.6 O-1: rc < 0 is failure; read-back is logged for Windows verification.
+        if (rc < 0)
+        {
+            lock (_audioGate)
+            {
+                _effectivePreset = AudioPreset.Off;
+                _appliedAf = string.Empty;
+                _filterFailed = true;
+            }
+
+            _logger.Log("warn", "audio_filter_fallback", $"preset={preset} rc={rc} stage={stage}");
+            RaiseAudio(o => o.OnSoundPresetFallback(preset, AudioPreset.Off, SoundPresetFallbackReason.SetRejected));
+            return AudioPreset.Off;
+        }
+
+        lock (_audioGate)
+        {
+            _appliedAf = target;
+            _effectivePreset = preset;
+            _filterFailed = false;
+        }
+
+        _logger.Log("info", "audio_filter_applied", $"preset={preset}");
+        return preset;
+    }
+
+    private void HandleAudioFailureLog(string? prefix, string? text)
+    {
+        var kind = AudioFailureLogClassifier.Classify(prefix, text);
+        if (kind == AudioFailureLogKind.None)
+        {
+            return;
+        }
+
+        if (kind == AudioFailureLogKind.OutputFailure)
+        {
+            AudioOutputChange? change;
+            lock (_audioGate)
+            {
+                change = _audioDeviceMonitor.OnOutputInitFailure();
+            }
+
+            _logger.Log("warn", "audio_output_unavailable", "stage=log");
+            if (change is not null)
+            {
+                RaiseAudio(o => o.OnAudioOutputChanged(change));
+            }
+
+            return;
+        }
+
+        AudioPreset requested;
+        bool shouldFallback;
+        lock (_audioGate)
+        {
+            requested = _requestedPreset;
+            shouldFallback = _effectivePreset != AudioPreset.Off || !string.IsNullOrEmpty(_appliedAf);
+            _effectivePreset = AudioPreset.Off;
+            _appliedAf = string.Empty;
+            _filterFailed = true;
+        }
+
+        if (HasMpvHandle)
+        {
+            _ = MpvNative.mpv_set_property_string(EngineMpvHandle, "af", string.Empty);
+        }
+
+        if (!shouldFallback)
+        {
+            return;
+        }
+
+        var stage = kind == AudioFailureLogKind.LoadFilterFailure ? "load" : "runtime";
+        var reason = kind == AudioFailureLogKind.LoadFilterFailure
+            ? SoundPresetFallbackReason.LoadFailure
+            : SoundPresetFallbackReason.RuntimeFailure;
+        _logger.Log("warn", "audio_filter_fallback", $"preset={requested} rc=0 stage={stage}");
+        RaiseAudio(o => o.OnSoundPresetFallback(requested, AudioPreset.Off, reason));
+    }
+
+    private void HandleAudioDeviceListRaw(string? rawJson)
+    {
+        if (!AudioDeviceListParser.TryParse(rawJson, out var devices))
+        {
+            _logger.Log("warn", "audio_device_list_parse_failed", "reason=invalid_json");
+            return;
+        }
+
+        AudioOutputChange? change;
+        lock (_audioGate)
+        {
+            change = _audioDeviceMonitor.OnDeviceListObserved(devices);
+        }
+
+        if (change is not null)
+        {
+            _logger.Log("info", "audio_output_changed", $"kind={change.Kind} count={devices.Count}");
+            RaiseAudio(o => o.OnAudioOutputChanged(change));
+        }
+    }
+
+    private void RaiseAudio(Action<IAudioControlObserver> call)
+    {
+        var observer = _audioObserver;
+        if (observer is null)
+        {
+            return;
+        }
+
+        try
+        {
+            call(observer);
+        }
+        catch (Exception ex)
+        {
+            _logger.Log("warn", "audio_observer_exception", $"{ex.GetType().Name}");
+        }
     }
 
     private void Raise(Action<IPlaybackObserver> call)

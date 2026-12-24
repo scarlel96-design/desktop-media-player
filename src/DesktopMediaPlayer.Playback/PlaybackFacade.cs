@@ -7,13 +7,16 @@ namespace DesktopMediaPlayer.Playback;
 /// Facade over an inner <see cref="IPlaybackEngine"/> with volume clamping,
 /// path validation, observer fan-out, and native health probe (KI-010).
 /// </summary>
-public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INativeRuntimeProbe, ISeekTelemetry
+public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INativeRuntimeProbe, ISeekTelemetry,
+                                     IAudioControl, IAudioControlObserver
 {
     private readonly IPlaybackEngine _inner;
     private long _seekSeq;
     private INativeRuntimeProbe? _probe;
     private readonly object _observersGate = new();
     private readonly List<IPlaybackObserver> _observers = new();
+    private readonly object _audioObserversGate = new();
+    private readonly List<IAudioControlObserver> _audioObservers = new();
     private readonly object _positionGate = new();
     private readonly object _positionDeliverGate = new();
     private readonly Queue<(double Position, double Duration)> _positionDeliverQueue = new();
@@ -418,6 +421,111 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
         }
     }
 
+    // --- Phase C-3: IAudioControl / IAudioControlObserver (additive-only) ---
+
+    public void AddAudioObserver(IAudioControlObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        lock (_audioObserversGate)
+        {
+            if (!_disposed && !_audioObservers.Contains(observer))
+            {
+                _audioObservers.Add(observer);
+            }
+        }
+    }
+
+    public void RemoveAudioObserver(IAudioControlObserver observer)
+    {
+        if (observer is null)
+        {
+            return;
+        }
+
+        lock (_audioObserversGate)
+        {
+            _audioObservers.Remove(observer);
+        }
+    }
+
+    public AudioPreset SetSoundPreset(AudioPreset preset)
+    {
+        if (_disposed)
+        {
+            return AudioPreset.Off;
+        }
+
+        return _inner is IAudioControl audio ? audio.SetSoundPreset(preset) : AudioPreset.Off;
+    }
+
+    public AudioControlState GetAudioControlState()
+    {
+        if (_disposed)
+        {
+            return new AudioControlState(AudioPreset.Off, AudioPreset.Off, false, false, null, false, PlaybackState.Idle);
+        }
+
+        return _inner is IAudioControl audio
+            ? audio.GetAudioControlState()
+            : new AudioControlState(AudioPreset.Off, AudioPreset.Off, false, false, null, false, GetState());
+    }
+
+    public IReadOnlyList<AudioDeviceInfo> ListAudioDevices()
+    {
+        if (_disposed)
+        {
+            return Array.Empty<AudioDeviceInfo>();
+        }
+
+        return _inner is IAudioControl audio ? audio.ListAudioDevices() : Array.Empty<AudioDeviceInfo>();
+    }
+
+    public void OnAudioOutputChanged(AudioOutputChange change)
+    {
+        if (_disposed || change is null)
+        {
+            return;
+        }
+
+        FanOutAudio(o => o.OnAudioOutputChanged(change));
+    }
+
+    public void OnSoundPresetFallback(AudioPreset requested, AudioPreset effective, SoundPresetFallbackReason reason)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        FanOutAudio(o => o.OnSoundPresetFallback(requested, effective, reason));
+    }
+
+    private void FanOutAudio(Action<IAudioControlObserver> action)
+    {
+        IAudioControlObserver[] snapshot;
+        lock (_audioObserversGate)
+        {
+            if (_disposed || _audioObservers.Count == 0)
+            {
+                return;
+            }
+
+            snapshot = _audioObservers.ToArray();
+        }
+
+        foreach (var observer in snapshot)
+        {
+            try
+            {
+                action(observer);
+            }
+            catch
+            {
+                // Observer exceptions must not break playback.
+            }
+        }
+    }
+
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     public void Dispose()
@@ -471,6 +579,11 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
         lock (_observersGate)
         {
             _observers.Clear();
+        }
+
+        lock (_audioObserversGate)
+        {
+            _audioObservers.Clear();
         }
     }
 }
