@@ -54,4 +54,16 @@ public static class FlyoutMutualExclusionPolicy
 
     public static FlyoutVisibilityState DismissAll() =>
         new(TrackOpen: false, MediaInfoOpen: false, PlaylistOpen: false);
+
+    /// <summary>
+    /// PC1-F3: Escape is absorbed when any flyout/panel is logically open, or when TrackFlyout / MediaInfoFlyout /
+    /// PlaylistPanel is still visible while its close animation is running (logical state already closed).
+    /// Prevents a second Escape during the 120ms close fade from falling through to exit fullscreen.
+    /// </summary>
+    public static bool ShouldAbsorbEscape(
+        FlyoutVisibilityState logicalState,
+        bool trackFlyoutVisible,
+        bool mediaInfoFlyoutVisible,
+        bool playlistPanelVisible) =>
+        logicalState.AnyOpen || trackFlyoutVisible || mediaInfoFlyoutVisible || playlistPanelVisible;
 }

@@ -58,6 +58,34 @@ public sealed class FlyoutMutualExclusionPolicyTests
     }
 
     [Fact]
+    public void ShouldAbsorbEscape_LogicalOpen_IsAbsorbed()
+    {
+        var open = new FlyoutVisibilityState(TrackOpen: true, MediaInfoOpen: false, PlaylistOpen: false);
+
+        Assert.True(FlyoutMutualExclusionPolicy.ShouldAbsorbEscape(open, trackFlyoutVisible: true, mediaInfoFlyoutVisible: false, playlistPanelVisible: false));
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]  // TrackFlyout close fade still running
+    [InlineData(false, true, false)]  // MediaInfoFlyout close fade still running
+    [InlineData(false, false, true)]  // PlaylistPanel close fade still running
+    public void ShouldAbsorbEscape_DuringCloseAnimation_IsAbsorbed(bool trackVisible, bool infoVisible, bool playlistVisible)
+    {
+        // Logical state closed by the first Escape, but the element stays Visible until the 120ms fade completes.
+        var closed = FlyoutMutualExclusionPolicy.DismissAll();
+
+        Assert.True(FlyoutMutualExclusionPolicy.ShouldAbsorbEscape(closed, trackVisible, infoVisible, playlistVisible));
+    }
+
+    [Fact]
+    public void ShouldAbsorbEscape_NothingOpenOrVisible_FallsThroughToFullscreenExit()
+    {
+        var closed = FlyoutMutualExclusionPolicy.DismissAll();
+
+        Assert.False(FlyoutMutualExclusionPolicy.ShouldAbsorbEscape(closed, trackFlyoutVisible: false, mediaInfoFlyoutVisible: false, playlistPanelVisible: false));
+    }
+
+    [Fact]
     public void DismissAll_ClosesEverySlot()
     {
         var next = FlyoutMutualExclusionPolicy.DismissAll();

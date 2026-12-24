@@ -1938,9 +1938,20 @@ public partial class MainWindow : Window, IPlaybackObserver
     /// <summary>S31 Soft: close TrackFlyout / MediaInfoFlyout / PlaylistPanel if visible. Returns true if any dismissed.</summary>
     private bool SoftTryDismissFlyouts()
     {
-        if (!_flyoutState.AnyOpen)
+        // PC1-F3: also absorb Escape while a flyout/panel is still visible during its close animation.
+        var absorbed = FlyoutMutualExclusionPolicy.ShouldAbsorbEscape(
+            _flyoutState,
+            TrackFlyout.Visibility == Visibility.Visible,
+            MediaInfoFlyout.Visibility == Visibility.Visible,
+            PlaylistPanel.Visibility == Visibility.Visible);
+        if (!absorbed)
         {
             return false;
+        }
+
+        if (!_flyoutState.AnyOpen)
+        {
+            return true;
         }
 
         ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.DismissAll());
