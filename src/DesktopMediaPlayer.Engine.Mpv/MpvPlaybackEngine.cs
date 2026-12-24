@@ -189,9 +189,10 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             Check(rc, "stop");
         }
 
-        if (ShouldApplyCommandState(rc))
+        var next = ResolveCommandState(_state, PlaybackState.Idle, rc);
+        if (next != _state)
         {
-            SetState(PlaybackState.Idle);
+            SetState(next);
         }
     });
 
@@ -204,9 +205,10 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
         var rc = MpvNative.mpv_set_property_string(_mpv, "pause", "no");
         Check(rc, "pause=no");
-        if (ShouldApplyCommandState(rc))
+        var next = ResolveCommandState(_state, PlaybackState.Playing, rc);
+        if (next != _state)
         {
-            SetState(PlaybackState.Playing);
+            SetState(next);
         }
     });
 
@@ -219,9 +221,10 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
         var rc = MpvNative.mpv_set_property_string(_mpv, "pause", "yes");
         Check(rc, "pause=yes");
-        if (ShouldApplyCommandState(rc))
+        var next = ResolveCommandState(_state, PlaybackState.Paused, rc);
+        if (next != _state)
         {
-            SetState(PlaybackState.Paused);
+            SetState(next);
         }
     });
 
@@ -236,9 +239,10 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
         var rc = MpvNative.mpv_command_string(_mpv, "stop");
         Check(rc, "stop");
-        if (ShouldApplyCommandState(rc))
+        var next = ResolveCommandState(_state, PlaybackState.Stopped, rc);
+        if (next != _state)
         {
-            SetState(PlaybackState.Stopped);
+            SetState(next);
         }
     });
 

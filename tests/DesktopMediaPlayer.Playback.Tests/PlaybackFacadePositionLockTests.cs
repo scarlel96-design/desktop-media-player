@@ -8,6 +8,8 @@ namespace DesktopMediaPlayer.Playback.Tests;
 
 public sealed class PlaybackFacadePositionLockTests
 {
+    private static readonly TimeSpan DeadlockTimeout = TimeSpan.FromSeconds(2);
+
     private sealed class BlockingPositionObserver : IPlaybackObserver
     {
         private readonly Action<double, double> _onPosition;
@@ -25,8 +27,21 @@ public sealed class PlaybackFacadePositionLockTests
             _onPosition(positionSeconds, durationSeconds);
     }
 
+    /// <summary>P0-F3: awaits completion without blocking the test thread (no xUnit1031).</summary>
+    private static async Task<bool> CompletesWithinAsync(Task task, TimeSpan timeout)
+    {
+        var completed = await Task.WhenAny(task, Task.Delay(timeout));
+        if (completed != task)
+        {
+            return false;
+        }
+
+        await task;
+        return true;
+    }
+
     [Fact]
-    public void Dispose_WhileObserverCallbackBlockedInPositionFanOut_DoesNotDeadlock()
+    public async Task Dispose_WhileObserverCallbackBlockedInPositionFanOut_DoesNotDeadlock()
     {
         var fake = new FakePlaybackEngine();
         using var enteredCallback = new ManualResetEventSlim(false);
@@ -40,25 +55,36 @@ public sealed class PlaybackFacadePositionLockTests
 
         var facade = new PlaybackFacade(fake, observer);
 
-        // First emission runs immediately on background thread and blocks inside observer callback
-        // (simulating a timer/engine thread blocked in Dispatcher.Invoke waiting on UI thread).
-        var emitTask = Task.Run(() => facade.OnPositionChanged(1.0, 100.0));
-        Assert.True(enteredCallback.Wait(TimeSpan.FromSeconds(2)), "Observer callback did not start.");
+        try
+        {
+            // First emission runs immediately on background thread and blocks inside observer callback
+            // (simulating a timer/engine thread blocked in Dispatcher.Invoke waiting on UI thread).
+            var emitTask = Task.Run(() => facade.OnPositionChanged(1.0, 100.0));
+            Assert.True(enteredCallback.Wait(TimeSpan.FromSeconds(2)), "Observer callback did not start.");
 
-        // Enqueue a pending position while callback is blocked so Dispose also exercises the pending-flush path.
-        facade.OnPositionChanged(2.0, 100.0);
+            // Enqueue a pending position while callback is blocked so Dispose also exercises the pending-flush path.
+            facade.OnPositionChanged(2.0, 100.0);
 
-        // UI thread calling Dispose must not block on _positionGate or _positionDeliverGate.
-        var disposeTask = Task.Run(() => facade.Dispose());
-        Assert.True(disposeTask.Wait(TimeSpan.FromSeconds(2)), "Facade.Dispose deadlocked while position fan-out was in progress.");
-        Assert.True(fake.Disposed);
+            // UI thread calling Dispose must not block on _positionGate or _positionDeliverGate.
+            var disposeTask = Task.Run(() => facade.Dispose());
+            Assert.True(
+                await CompletesWithinAsync(disposeTask, DeadlockTimeout),
+                "Facade.Dispose deadlocked while position fan-out was in progress.");
+            Assert.True(fake.Disposed);
 
-        allowCallbackExit.Set();
-        Assert.True(emitTask.Wait(TimeSpan.FromSeconds(2)), "Emit thread did not finish after callback unblocked.");
+            allowCallbackExit.Set();
+            Assert.True(
+                await CompletesWithinAsync(emitTask, DeadlockTimeout),
+                "Emit thread did not finish after callback unblocked.");
+        }
+        finally
+        {
+            allowCallbackExit.Set();
+        }
     }
 
     [Fact]
-    public void Dispose_InsideObserverCallback_DoesNotDeadlock()
+    public async Task Dispose_InsideObserverCallback_DoesNotDeadlock()
     {
         var fake = new FakePlaybackEngine();
         PlaybackFacade? facade = null;
@@ -73,7 +99,9 @@ public sealed class PlaybackFacadePositionLockTests
         facade = new PlaybackFacade(fake, observer);
 
         var emitTask = Task.Run(() => facade.OnPositionChanged(5.0, 60.0));
-        Assert.True(emitTask.Wait(TimeSpan.FromSeconds(2)), "Reentrant Dispose inside OnPositionChanged deadlocked.");
+        Assert.True(
+            await CompletesWithinAsync(emitTask, DeadlockTimeout),
+            "Reentrant Dispose inside OnPositionChanged deadlocked.");
         Assert.True(callbackRan);
         Assert.True(fake.Disposed);
     }

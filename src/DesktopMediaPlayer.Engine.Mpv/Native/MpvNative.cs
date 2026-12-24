@@ -1,6 +1,10 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
+// P0-F1: defense in depth — restrict this assembly's default P/Invoke search to safe directories
+// (application directory + System32). libmpv-2 itself is resolved only by MpvNative.Resolve.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+
 namespace DesktopMediaPlayer.Engine.Mpv.Native;
 
 /// <summary>Sanitized libmpv candidate entry for safe loading and logging (A5).</summary>
@@ -9,7 +13,8 @@ public readonly record struct MpvLibraryCandidate(string Path, string SanitizedL
 /// <summary>
 /// A5: deterministic libmpv-2.dll search policy.
 /// - DMP_LIBMPV_PATH is allowed in Release for LGPL dynamic replacement, with strict validation
-///   (fully-qualified absolute path, no '..' traversal, '.dll' extension, existing file).
+///   (local drive-root absolute path on Windows, Unix rooted path on Linux, no UNC/NT device
+///   paths, no NTFS ADS ':', no control characters, no '..' traversal, '.dll' extension, existing file).
 /// - App-local candidates: baseDir/native/win-x64/libmpv-2.dll then baseDir/libmpv-2.dll.
 /// - Parent directory 8-level traversal is DMP_DIAG only.
 /// - Default PATH/CWD fallback ("libmpv-2.dll") is removed.
@@ -36,13 +41,35 @@ public static class MpvLibraryLocator
         }
 
         var trimmed = rawEnvPath.Trim();
+
+        // P0-F2: platform-neutral string checks run before any OS-dependent path API.
+        var isWindows = OperatingSystem.IsWindows();
+        var shapeRejection = CheckDangerousPathShape(trimmed);
+        if (shapeRejection is not null)
+        {
+            rejectionReason = shapeRejection;
+            return false;
+        }
+
+        // A Windows drive-root string validated on a non-Windows host (Linux test runs) is accepted by
+        // the platform-neutral shape check; OS path APIs would treat it as relative there.
+        var foreignDriveRoot = !isWindows && IsLocalDriveRoot(trimmed);
+
         if (HasRelativeTraversal(trimmed))
         {
             rejectionReason = "relative_traversal";
             return false;
         }
 
-        if (!Path.IsPathFullyQualified(trimmed))
+        // Root requirement runs after the '..' check so "..\x.dll" keeps reason relative_traversal.
+        var rootRejection = CheckRootShape(trimmed, isWindows);
+        if (rootRejection is not null)
+        {
+            rejectionReason = rootRejection;
+            return false;
+        }
+
+        if (!foreignDriveRoot && !Path.IsPathFullyQualified(trimmed))
         {
             rejectionReason = "not_fully_qualified";
             return false;
@@ -57,7 +84,7 @@ public static class MpvLibraryLocator
         string fullPath;
         try
         {
-            fullPath = Path.GetFullPath(trimmed);
+            fullPath = foreignDriveRoot ? trimmed : Path.GetFullPath(trimmed);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
@@ -116,6 +143,60 @@ public static class MpvLibraryLocator
         return candidates;
     }
 
+    /// <summary>
+    /// P0-F2: rejects UNC (<c>\\server\share</c>, <c>//server/...</c>), NT device / extended-length
+    /// (<c>\\?\</c>, <c>\\.\</c>, <c>//?/</c>, <c>//./</c>), NTFS ADS (any ':' that is not the drive
+    /// separator), control characters, and drive-relative forms (<c>C:relative.dll</c>).
+    /// Windows: only local drive roots <c>[A-Za-z]:\</c> / <c>[A-Za-z]:/</c>.
+    /// Unix: only rooted paths starting with a single '/'. Returns the rejection reason or null.
+    /// </summary>
+    internal static string? CheckDangerousPathShape(string path)
+    {
+        foreach (var c in path)
+        {
+            if (char.IsControl(c))
+            {
+                return "control_character";
+            }
+        }
+
+        if (path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]))
+        {
+            return "unc_or_device_path";
+        }
+
+        var isDriveRoot = IsLocalDriveRoot(path);
+        for (var i = 0; i < path.Length; i++)
+        {
+            if (path[i] == ':' && !(isDriveRoot && i == 1))
+            {
+                return "colon_not_allowed";
+            }
+        }
+
+        return null;
+    }
+
+    private static string? CheckRootShape(string path, bool isWindows)
+    {
+        if (isWindows)
+        {
+            // Reason kept as not_fully_qualified for compatibility with existing rejection-reason contract.
+            return IsLocalDriveRoot(path) ? null : "not_fully_qualified";
+        }
+
+        // Linux host: a Windows drive-root string is accepted by shape (see foreignDriveRoot) so the
+        // Windows-form negative tests reach the same later checks (extension, existence) as on Windows.
+        return path[0] == '/' || IsLocalDriveRoot(path) ? null : "not_fully_qualified";
+    }
+
+    private static bool IsLocalDriveRoot(string path) =>
+        path.Length >= 3 && IsAsciiLetter(path[0]) && path[1] == ':' && IsSeparator(path[2]);
+
+    private static bool IsSeparator(char c) => c == '\\' || c == '/';
+
+    private static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+
     private static bool HasRelativeTraversal(string path)
     {
         var segments = path.Split(new[] { '\\', '/' }, StringSplitOptions.None);
@@ -157,7 +238,8 @@ internal static partial class MpvNative
             return nint.Zero;
         }
 
-        foreach (var candidate in EnumerateCandidates())
+        var candidates = EnumerateCandidates();
+        foreach (var candidate in candidates)
         {
             if (File.Exists(candidate.Path) && NativeLibrary.TryLoad(candidate.Path, out var handle))
             {
@@ -165,7 +247,18 @@ internal static partial class MpvNative
             }
         }
 
-        return nint.Zero;
+        // P0-F1: never return nint.Zero for libmpv — that would let the CLR fall back to the
+        // default OS search (app dir, CWD, System32, PATH). Throwing stops the load instead.
+        throw new DllNotFoundException(BuildNotFoundMessage(candidates));
+    }
+
+    private static string BuildNotFoundMessage(IReadOnlyList<MpvLibraryCandidate> candidates)
+    {
+        // Sanitized labels only (no full user paths).
+        var labels = candidates.Count == 0
+            ? "(none)"
+            : string.Join(", ", candidates.Select(static c => c.SanitizedLabel));
+        return $"{MpvLibraryLocator.LibraryFileName} could not be loaded from any allowed location (candidates: {labels}). Default PATH/CWD search is disabled.";
     }
 
     private static IReadOnlyList<MpvLibraryCandidate> EnumerateCandidates()

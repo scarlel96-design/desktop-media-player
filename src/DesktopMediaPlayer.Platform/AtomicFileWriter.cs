@@ -39,7 +39,15 @@ public static class AtomicFileWriter
 
             if (File.Exists(fullTarget))
             {
-                File.Replace(tempPath, fullTarget, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                try
+                {
+                    File.Replace(tempPath, fullTarget, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                }
+                catch (FileNotFoundException) when (!File.Exists(fullTarget))
+                {
+                    // P0-F4: target disappeared between File.Exists and File.Replace — move into place.
+                    File.Move(tempPath, fullTarget, overwrite: true);
+                }
             }
             else
             {
@@ -49,7 +57,15 @@ public static class AtomicFileWriter
                 }
                 catch (IOException) when (File.Exists(fullTarget))
                 {
-                    File.Replace(tempPath, fullTarget, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                    try
+                    {
+                        File.Replace(tempPath, fullTarget, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                    }
+                    catch (FileNotFoundException) when (!File.Exists(fullTarget))
+                    {
+                        // P0-F4: same race on the concurrent-create fallback path.
+                        File.Move(tempPath, fullTarget, overwrite: true);
+                    }
                 }
             }
         }
