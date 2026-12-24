@@ -1520,3 +1520,66 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         {
             return;
         }
+        void Invoke()
+        {
+            try
+            {
+                call(observer);
+            }
+            catch (Exception ex)
+            {
+                // Observer must not kill the engine thread.
+                _logger.Log("warn", "observer_exception", $"{ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        if (_sync is not null)
+        {
+            _sync.Post(_ => Invoke(), null);
+        }
+        else
+        {
+            Invoke();
+        }
+    }
+
+    private void Check(int rc, string what)
+    {
+        if (rc < 0)
+        {
+            RaiseError($"mpv.{what}", MpvNative.GetErrorString(rc), recoverable: true);
+        }
+    }
+
+    private void DestroyMpv()
+    {
+        _transition.OnStopRequested();
+        // S102: atomically take ownership so only one caller destroys the handle.
+        // S104: take the handle under _handleGate so no getter is mid-call; destroy outside the lock (no UI-thread wait).
+        nint h;
+        lock (_handleGate)
+        {
+            h = Interlocked.Exchange(ref _mpv, nint.Zero);
+        }
+        if (h == nint.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            MpvNative.mpv_terminate_destroy(h);
+        }
+        catch (Exception ex)
+        {
+            _logger.Log("warn", "mpv_destroy_failed", $"{ex.GetType().Name}: {ex.Message}");
+            // Best-effort shutdown.
+        }
+    }
+}
+
+internal static class NativeMethods
+{
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetWindowPos(nint hwnd, nint hwndInsertAfter, int x, int y, int cx, int cy, uint flags);
+}
