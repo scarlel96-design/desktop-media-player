@@ -101,6 +101,10 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     public static string? SecurityOptionFailure(string name, int rc, string errorText) =>
         rc >= 0 ? null : $"name={name} rc={rc} error={errorText}";
 
+    /// <summary>B1: warn text for a failed non-security option/setup call (null when rc &gt;= 0). Never blocks initialization.</summary>
+    public static string? NonSecurityOptionFailure(string name, int rc, string errorText, string phase) =>
+        rc >= 0 ? null : $"name={name} rc={rc} error={errorText} phase={phase}";
+
     /// <summary>SEC-YTDL-01d: MPV_ERROR_OPTION_NOT_FOUND.</summary>
     public const int MpvErrorOptionNotFound = -5;
 
@@ -719,31 +723,31 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
 
         ApplyWid();
-        MpvNative.mpv_set_option_string(_mpv, "hwdec", "d3d11va,d3d11va-copy,no");
+        SetOptionChecked("hwdec", "d3d11va,d3d11va-copy,no", "pre_init");
         _absentSecurityOptions.Clear();
         SetSecurityOption("hwdec-codecs", HwdecCodecs);
         foreach (var opt in HardeningOptions)
         {
             SetSecurityOption(opt.Key, opt.Value);
         }
-        MpvNative.mpv_set_option_string(_mpv, "vo", "gpu-next,gpu");
+        SetOptionChecked("vo", "gpu-next,gpu", "pre_init");
         // S100 frame-drop: cheaper downscale filter for oversized video (timing/queue unchanged).
-        MpvNative.mpv_set_option_string(_mpv, "dscale", "bilinear");
-        MpvNative.mpv_set_option_string(_mpv, "gpu-context", HardwareAccelPolicy.GpuContext);
-        MpvNative.mpv_set_option_string(_mpv, "keep-open", "yes");
-        MpvNative.mpv_set_option_string(_mpv, "osc", "no");
-        MpvNative.mpv_set_option_string(_mpv, "input-default-bindings", "no");
-        MpvNative.mpv_set_option_string(_mpv, "input-vo-keyboard", "no");
-        MpvNative.mpv_set_option_string(_mpv, "terminal", "no");
+        SetOptionChecked("dscale", "bilinear", "pre_init");
+        SetOptionChecked("gpu-context", HardwareAccelPolicy.GpuContext, "pre_init");
+        SetOptionChecked("keep-open", "yes", "pre_init");
+        SetOptionChecked("osc", "no", "pre_init");
+        SetOptionChecked("input-default-bindings", "no", "pre_init");
+        SetOptionChecked("input-vo-keyboard", "no", "pre_init");
+        SetOptionChecked("terminal", "no", "pre_init");
 #if DMP_DIAG
-        MpvNative.mpv_request_log_messages(_mpv, "v"); // DIAG: verbose for d3d11 "Device Name:" (only matching lines are logged)
+        RequestLogMessagesChecked("v"); // DIAG: verbose for d3d11 "Device Name:" (only matching lines are logged)
 #else
-        MpvNative.mpv_request_log_messages(_mpv, "info");
+        RequestLogMessagesChecked("info");
 #endif
         foreach (var opt in CacheOptions(_cacheDir))
         {
             // mpv creates these dirs on first write; the app does not pre-create them.
-            MpvNative.mpv_set_option_string(_mpv, opt.Key, opt.Value);
+            SetOptionChecked(opt.Key, opt.Value, "pre_init_cache");
         }
 #if DMP_DIAG
         var diag = ApplyDiagOptions(); // after the hard-coded options so injected values win
@@ -763,11 +767,11 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             return false;
         }
 
-        MpvNative.mpv_observe_property(_mpv, 1, "pause", MpvFormat.Flag);
-        MpvNative.mpv_observe_property(_mpv, 2, "hwdec-current", MpvFormat.String);
-        MpvNative.mpv_observe_property(_mpv, 3, "eof-reached", MpvFormat.Flag);
-        MpvNative.mpv_observe_property(_mpv, 4, "osd-dimensions", MpvFormat.None);
-        MpvNative.mpv_set_property_string(_mpv, "volume", _volume.ToString(CultureInfo.InvariantCulture));
+        ObservePropertyChecked(1, "pause", MpvFormat.Flag);
+        ObservePropertyChecked(2, "hwdec-current", MpvFormat.String);
+        ObservePropertyChecked(3, "eof-reached", MpvFormat.Flag);
+        ObservePropertyChecked(4, "osd-dimensions", MpvFormat.None);
+        SetPropertyChecked("volume", _volume.ToString(CultureInfo.InvariantCulture), "post_init");
         _logger.Log("info", "sec_options", $"ytdl={ReadSecurityOption("ytdl")} load-scripts={ReadSecurityOption("load-scripts")} hwdec-codecs={ReadSecurityOption("hwdec-codecs")}");
 #if DMP_DIAG
         LogDiagOptions(diag);
@@ -794,6 +798,28 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     private string ReadSecurityOption(string name) =>
         SecurityOptionDisplay(MpvNative.GetPropertyAndFree(_mpv, name), _absentSecurityOptions.Contains(name));
 
+    private int LogNonSecurityFailure(string name, int rc, string phase)
+    {
+        if (NonSecurityOptionFailure(name, rc, rc < 0 ? MpvNative.GetErrorString(rc) : string.Empty, phase) is { } msg)
+        {
+            _logger.Log("warn", "option_set_failed", msg);
+        }
+
+        return rc;
+    }
+
+    private int SetOptionChecked(string name, string value, string phase) =>
+        LogNonSecurityFailure(name, MpvNative.mpv_set_option_string(_mpv, name, value), phase);
+
+    private int SetPropertyChecked(string name, string value, string phase) =>
+        LogNonSecurityFailure(name, MpvNative.mpv_set_property_string(_mpv, name, value), phase);
+
+    private int ObservePropertyChecked(ulong replyUserdata, string name, int format) =>
+        LogNonSecurityFailure(name, MpvNative.mpv_observe_property(_mpv, replyUserdata, name, format), "observe");
+
+    private int RequestLogMessagesChecked(string minLevel) =>
+        LogNonSecurityFailure("log-level", MpvNative.mpv_request_log_messages(_mpv, minLevel), "log_level");
+
     private void ApplyWid()
     {
         if (_mpv == nint.Zero || _wid == nint.Zero)
@@ -802,8 +828,8 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
 
         var wid = _wid.ToInt64().ToString(CultureInfo.InvariantCulture);
-        MpvNative.mpv_set_option_string(_mpv, "wid", wid);
-        MpvNative.mpv_set_property_string(_mpv, "wid", wid);
+        SetOptionChecked("wid", wid, "wid");
+        SetPropertyChecked("wid", wid, "wid");
     }
 
     private void LoadFile(string path)
@@ -1031,7 +1057,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 #endif
         if (decision.Adapter is not null)
         {
-            _gpuAdapterApplied = MpvNative.mpv_set_option_string(_mpv, "d3d11-adapter", decision.Adapter) >= 0;
+            _gpuAdapterApplied = SetOptionChecked("d3d11-adapter", decision.Adapter, "gpu_policy") >= 0;
         }
 
         _logger.Log("info", "gpu_policy", $"pref={pref} adapter={decision.Adapter ?? "none"} reason={decision.Reason}");
@@ -1089,7 +1115,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         _gpuRetried = true;
         _gpuAdapterApplied = false;
         _logger.Log("warn", "gpu_policy", "fallback=1 reason=vo_init_failed");
-        MpvNative.mpv_set_property_string(_mpv, "d3d11-adapter", "");
+        SetPropertyChecked("d3d11-adapter", "", "gpu_policy");
         CancelVoTimer();
         SetState(PlaybackState.Opening);
         LoadFile(_pendingOpen);
@@ -1210,7 +1236,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         var result = DiagMpvOptions.Parse(lines);
         foreach (var (key, value) in result.Accepted)
         {
-            if (MpvNative.mpv_set_option_string(_mpv, key, value) >= 0)
+            if (SetOptionChecked(key, value, "diag") >= 0)
             {
                 _diagAppliedKeys.Add(key);
             }
