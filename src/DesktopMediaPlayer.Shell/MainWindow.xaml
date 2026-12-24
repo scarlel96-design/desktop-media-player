@@ -22,12 +22,16 @@
       <ColumnDefinition Width="*"/>
       <ColumnDefinition x:Name="SideColumn" Width="0"/>
     </Grid.ColumnDefinitions>
+    <!-- KI-022 + P1-2 C2: root rows separate video/playlist (row 0) from full-width BottomChrome (row 1) -->
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
 
-    <Grid Grid.Column="0" Background="{DynamicResource Lumen.Surface.VideoBrush}">
-      <!-- KI-022 Soft: separate HWND video row from chrome (airspace). video=* / chrome=Auto -->
+    <Grid Grid.Column="0" Grid.Row="0" Background="{DynamicResource Lumen.Surface.VideoBrush}">
+      <!-- KI-022 Soft: video row 0 inside root row 0 (HWND stays outside root row 1 BottomChrome) -->
       <Grid.RowDefinitions>
         <RowDefinition Height="*"/>
-        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
       <!-- L0 video (row 0 only — HWND must not cover chrome) -->
@@ -42,131 +46,6 @@
                    HorizontalAlignment="Center" VerticalAlignment="Center"
                    Visibility="Collapsed" Opacity="0.9"
                    Foreground="#CCFFFFFF" Background="Transparent" BorderThickness="0"/>
-
-      <!-- L1 bottom chrome (own Auto row — outside HWND layout box) -->
-      <Border x:Name="BottomChrome"
-              Grid.Row="1"
-              Background="{DynamicResource Lumen.Surface.ChromeBrush}"
-              BorderBrush="{DynamicResource Lumen.Border.SubtleBrush}"
-              BorderThickness="0,1,0,0"
-              MouseLeave="BottomChrome_MouseLeave"
-              Padding="16,7,16,8">
-        <Grid>
-          <Grid.RowDefinitions>
-            <RowDefinition Height="28"/>
-            <RowDefinition Height="8"/>
-            <RowDefinition Height="48"/>
-          </Grid.RowDefinitions>
-
-          <Grid Grid.Row="0" MinHeight="24">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock x:Name="CurrentTimeText" Grid.Column="0"
-                       Style="{StaticResource ChromeTimeCurrent}"
-                       Text="--:--" Margin="0,0,12,0" MinWidth="{StaticResource Lumen.Size.TimeLabelMinWidth}" TextAlignment="Right"/>
-            <Grid Grid.Column="1" MinHeight="24" VerticalAlignment="Center"
-                  MouseMove="SeekArea_MouseMove" MouseLeave="SeekArea_MouseLeave">
-              <ProgressBar x:Name="BufferBar" Height="4" Minimum="0" Maximum="1" Value="0"
-                           VerticalAlignment="Center" IsHitTestVisible="False"
-                           Foreground="{DynamicResource Lumen.Track.BufferBrush}" Background="{DynamicResource Lumen.Track.RailBrush}" BorderThickness="0"/>
-              <Slider x:Name="SeekSlider"
-                      Minimum="0" Maximum="3600" Value="0"
-                      VerticalAlignment="Center" Height="24"
-                      Background="Transparent"
-                      Style="{StaticResource LumenSeekSlider}"
-                      IsMoveToPointEnabled="True"
-                      LostMouseCapture="SeekSlider_LostCapture"/>
-              <Popup x:Name="HoverTimePopup" AllowsTransparency="False" PopupAnimation="None" Placement="Relative"
-                     PlacementTarget="{Binding ElementName=SeekSlider}" IsOpen="False"
-                     IsHitTestVisible="False">
-                <Border Background="{DynamicResource Lumen.Surface.RaisedBrush}" BorderBrush="{DynamicResource Lumen.Border.SubtleBrush}" BorderThickness="1" Padding="8,4">
-                  <TextBlock x:Name="HoverTimeText" Foreground="{DynamicResource Lumen.Text.PrimaryBrush}" FontSize="{DynamicResource Lumen.Type.Caption}"/>
-                </Border>
-              </Popup>
-            </Grid>
-            <TextBlock x:Name="TotalTimeText" Grid.Column="2"
-                       Style="{StaticResource ChromeTimeLabel}"
-                       Text="--:--" Margin="12,0,0,0" MinWidth="{StaticResource Lumen.Size.TimeLabelMinWidth}"/>
-          </Grid>
-
-          <DockPanel Grid.Row="2" LastChildFill="False">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
-              <Button x:Name="OpenButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Open}" ToolTip="Open"
-                      AutomationProperties.Name="Open" Click="Open_Click"/>
-              <Border Style="{StaticResource ChromeDivider}"/>
-              <Button x:Name="PrevButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Prev}" ToolTip="Previous (stop at ends)"
-                      AutomationProperties.Name="Previous" Click="Prev_Click" IsEnabled="False"/>
-              <Button x:Name="PlayButton" Style="{StaticResource LumenPrimaryIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Play}" ToolTip="Play"
-                      AutomationProperties.Name="Play/Pause" Click="PlayPause_Click"/>
-              <Button x:Name="PauseButton" Style="{StaticResource LumenPrimaryIconButton}"
-                      Content="{DynamicResource Lumen.Icon.Pause}" ToolTip="Pause"
-                      AutomationProperties.Name="Pause" Click="Pause_Click" Visibility="Collapsed"/>
-              <Button x:Name="StopButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Stop}" ToolTip="Stop"
-                      AutomationProperties.Name="Stop" Click="Stop_Click"/>
-              <Button x:Name="NextButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Next}" ToolTip="Next (stop at ends)"
-                      AutomationProperties.Name="Next" Click="Next_Click" IsEnabled="False"/>
-              <Border Style="{StaticResource ChromeDivider}"/>
-              <Button x:Name="FrameBackButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.FrameBack}" ToolTip="Frame back"
-                      AutomationProperties.Name="Frame back" Click="FrameBack_Click"/>
-              <Button x:Name="FrameStepButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.FrameStep}" ToolTip="Frame step"
-                      AutomationProperties.Name="Frame step" Click="FrameStep_Click"/>
-              <Border Style="{StaticResource ChromeDivider}"/>
-            </StackPanel>
-
-            <StackPanel x:Name="VolumeGroup" Orientation="Horizontal" VerticalAlignment="Center"
-                        DockPanel.Dock="Left" Margin="0,0,16,0"
-                        PreviewMouseWheel="VolumeGroup_PreviewMouseWheel">
-              <Button x:Name="MuteButton" Style="{StaticResource LumenIconButton}"
-                      Content="{DynamicResource Lumen.Icon.VolumeOn}" AutomationProperties.Name="Mute"
-                      Margin="0,0,8,0" ToolTip="Mute" Click="Mute_Click"/>
-              <Slider x:Name="VolumeSlider"
-                      Width="96" MinWidth="88" MaxWidth="104"
-                      Minimum="0" Maximum="100" Value="80"
-                      VerticalAlignment="Center" Height="24"
-                      Style="{StaticResource LumenVolumeSlider}"
-                      TickFrequency="1" IsSnapToTickEnabled="True"
-                      IsMoveToPointEnabled="True"
-                      ValueChanged="VolumeSlider_ValueChanged"
-                      ToolTip="Volume"/>
-            </StackPanel>
-
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
-              <Button x:Name="SubButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Subtitle}" ToolTip="Subtitles"
-                      AutomationProperties.Name="Subtitles" Click="Sub_Click"/>
-              <Button x:Name="AudioButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Audio}" ToolTip="Audio"
-                      AutomationProperties.Name="Audio" Click="Audio_Click"/>
-              <Border Style="{StaticResource ChromeDivider}"/>
-              <Button x:Name="PlaylistButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Playlist}" ToolTip="Playlist"
-                      AutomationProperties.Name="Playlist" Click="Playlist_Click"/>
-              <Button x:Name="ScreenshotButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Screenshot}" ToolTip="Screenshot"
-                      AutomationProperties.Name="Screenshot" Click="Screenshot_Click"/>
-              <Button x:Name="InfoButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.Info}" ToolTip="Media info"
-                      AutomationProperties.Name="Media info" Click="Info_Click"/>
-              <Button x:Name="ThemeButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
-                      Content="{DynamicResource Lumen.Icon.ThemeDark}" ToolTip="Theme: Dark/Light/System"
-                      AutomationProperties.Name="Theme" Click="Theme_Click"/>
-              <Button x:Name="FullscreenButton" Style="{StaticResource LumenIconButton}" Margin="0"
-                      Content="{DynamicResource Lumen.Icon.FullscreenEnter}" ToolTip="Fullscreen"
-                      AutomationProperties.Name="Fullscreen" Click="Fullscreen_Click"/>
-            </StackPanel>
-          </DockPanel>
-        </Grid>
-      </Border>
 
       <!-- Track flyout (immediate, non-modal) -->
       <Border x:Name="TrackFlyout" Grid.Row="0" Style="{StaticResource SidePanel}"
@@ -216,7 +95,7 @@
     </Grid>
 
     <!-- Playlist L2 280–320 -->
-    <Border x:Name="PlaylistPanel" Grid.Column="1" Style="{StaticResource SidePanel}"
+    <Border x:Name="PlaylistPanel" Grid.Column="1" Grid.Row="0" Style="{StaticResource SidePanel}"
             MinWidth="280" MaxWidth="320" Visibility="Collapsed">
       <DockPanel>
         <TextBlock DockPanel.Dock="Top" Text="Playlist" FontWeight="SemiBold" Margin="0,0,0,8"/>
@@ -233,6 +112,131 @@
                  Background="Transparent" BorderThickness="0" Foreground="#F0F0F0"
                  MouseDoubleClick="PlaylistList_MouseDoubleClick"/>
       </DockPanel>
+    </Border>
+
+    <!-- L1 bottom chrome (own root Auto row spanning both columns — outside HWND & PlaylistPanel) -->
+    <Border x:Name="BottomChrome"
+            Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+            Background="{DynamicResource Lumen.Surface.ChromeBrush}"
+            BorderBrush="{DynamicResource Lumen.Border.SubtleBrush}"
+            BorderThickness="0,1,0,0"
+            MouseLeave="BottomChrome_MouseLeave"
+            Padding="16,7,16,8">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="28"/>
+          <RowDefinition Height="8"/>
+          <RowDefinition Height="48"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" MinHeight="24">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="CurrentTimeText" Grid.Column="0"
+                     Style="{StaticResource ChromeTimeCurrent}"
+                     Text="--:--" Margin="0,0,12,0" MinWidth="{StaticResource Lumen.Size.TimeLabelMinWidth}" TextAlignment="Right"/>
+          <Grid Grid.Column="1" MinHeight="24" VerticalAlignment="Center"
+                MouseMove="SeekArea_MouseMove" MouseLeave="SeekArea_MouseLeave">
+            <ProgressBar x:Name="BufferBar" Height="4" Minimum="0" Maximum="1" Value="0"
+                         VerticalAlignment="Center" IsHitTestVisible="False"
+                         Foreground="{DynamicResource Lumen.Track.BufferBrush}" Background="{DynamicResource Lumen.Track.RailBrush}" BorderThickness="0"/>
+            <Slider x:Name="SeekSlider"
+                    Minimum="0" Maximum="3600" Value="0"
+                    VerticalAlignment="Center" Height="24"
+                    Background="Transparent"
+                    Style="{StaticResource LumenSeekSlider}"
+                    IsMoveToPointEnabled="True"
+                    LostMouseCapture="SeekSlider_LostCapture"/>
+            <Popup x:Name="HoverTimePopup" AllowsTransparency="False" PopupAnimation="None" Placement="Relative"
+                   PlacementTarget="{Binding ElementName=SeekSlider}" IsOpen="False"
+                   IsHitTestVisible="False">
+              <Border Background="{DynamicResource Lumen.Surface.RaisedBrush}" BorderBrush="{DynamicResource Lumen.Border.SubtleBrush}" BorderThickness="1" Padding="8,4">
+                <TextBlock x:Name="HoverTimeText" Foreground="{DynamicResource Lumen.Text.PrimaryBrush}" FontSize="{DynamicResource Lumen.Type.Caption}"/>
+              </Border>
+            </Popup>
+          </Grid>
+          <TextBlock x:Name="TotalTimeText" Grid.Column="2"
+                     Style="{StaticResource ChromeTimeLabel}"
+                     Text="--:--" Margin="12,0,0,0" MinWidth="{StaticResource Lumen.Size.TimeLabelMinWidth}"/>
+        </Grid>
+
+        <DockPanel Grid.Row="2" LastChildFill="False">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+            <Button x:Name="OpenButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Open}" ToolTip="Open"
+                    AutomationProperties.Name="Open" Click="Open_Click"/>
+            <Border Style="{StaticResource ChromeDivider}"/>
+            <Button x:Name="PrevButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Prev}" ToolTip="Previous (stop at ends)"
+                    AutomationProperties.Name="Previous" Click="Prev_Click" IsEnabled="False"/>
+            <Button x:Name="PlayButton" Style="{StaticResource LumenPrimaryIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Play}" ToolTip="Play"
+                    AutomationProperties.Name="Play/Pause" Click="PlayPause_Click"/>
+            <Button x:Name="PauseButton" Style="{StaticResource LumenPrimaryIconButton}"
+                    Content="{DynamicResource Lumen.Icon.Pause}" ToolTip="Pause"
+                    AutomationProperties.Name="Pause" Click="Pause_Click" Visibility="Collapsed"/>
+            <Button x:Name="StopButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Stop}" ToolTip="Stop"
+                    AutomationProperties.Name="Stop" Click="Stop_Click"/>
+            <Button x:Name="NextButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Next}" ToolTip="Next (stop at ends)"
+                    AutomationProperties.Name="Next" Click="Next_Click" IsEnabled="False"/>
+            <Border Style="{StaticResource ChromeDivider}"/>
+            <Button x:Name="FrameBackButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.FrameBack}" ToolTip="Frame back"
+                    AutomationProperties.Name="Frame back" Click="FrameBack_Click"/>
+            <Button x:Name="FrameStepButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.FrameStep}" ToolTip="Frame step"
+                    AutomationProperties.Name="Frame step" Click="FrameStep_Click"/>
+            <Border Style="{StaticResource ChromeDivider}"/>
+          </StackPanel>
+
+          <StackPanel x:Name="VolumeGroup" Orientation="Horizontal" VerticalAlignment="Center"
+                      DockPanel.Dock="Left" Margin="0,0,16,0"
+                      PreviewMouseWheel="VolumeGroup_PreviewMouseWheel">
+            <Button x:Name="MuteButton" Style="{StaticResource LumenIconButton}"
+                    Content="{DynamicResource Lumen.Icon.VolumeOn}" AutomationProperties.Name="Mute"
+                    Margin="0,0,8,0" ToolTip="Mute" Click="Mute_Click"/>
+            <Slider x:Name="VolumeSlider"
+                    Width="96" MinWidth="88" MaxWidth="104"
+                    Minimum="0" Maximum="100" Value="80"
+                    VerticalAlignment="Center" Height="24"
+                    Style="{StaticResource LumenVolumeSlider}"
+                    TickFrequency="1" IsSnapToTickEnabled="True"
+                    IsMoveToPointEnabled="True"
+                    ValueChanged="VolumeSlider_ValueChanged"
+                    ToolTip="Volume"/>
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
+            <Button x:Name="SubButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Subtitle}" ToolTip="Subtitles"
+                    AutomationProperties.Name="Subtitles" Click="Sub_Click"/>
+            <Button x:Name="AudioButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Audio}" ToolTip="Audio"
+                    AutomationProperties.Name="Audio" Click="Audio_Click"/>
+            <Border Style="{StaticResource ChromeDivider}"/>
+            <Button x:Name="PlaylistButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Playlist}" ToolTip="Playlist"
+                    AutomationProperties.Name="Playlist" Click="Playlist_Click"/>
+            <Button x:Name="ScreenshotButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Screenshot}" ToolTip="Screenshot"
+                    AutomationProperties.Name="Screenshot" Click="Screenshot_Click"/>
+            <Button x:Name="InfoButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.Info}" ToolTip="Media info"
+                    AutomationProperties.Name="Media info" Click="Info_Click"/>
+            <Button x:Name="ThemeButton" Style="{StaticResource LumenIconButton}" Margin="0,0,8,0"
+                    Content="{DynamicResource Lumen.Icon.ThemeDark}" ToolTip="Theme: Dark/Light/System"
+                    AutomationProperties.Name="Theme" Click="Theme_Click"/>
+            <Button x:Name="FullscreenButton" Style="{StaticResource LumenIconButton}" Margin="0"
+                    Content="{DynamicResource Lumen.Icon.FullscreenEnter}" ToolTip="Fullscreen"
+                    AutomationProperties.Name="Fullscreen" Click="Fullscreen_Click"/>
+          </StackPanel>
+        </DockPanel>
+      </Grid>
     </Border>
   </Grid>
 </Window>
