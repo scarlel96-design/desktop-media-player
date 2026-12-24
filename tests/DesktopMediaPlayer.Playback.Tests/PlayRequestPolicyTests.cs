@@ -58,4 +58,22 @@ public sealed class PlayRequestPolicyTests
         Assert.Equal(PlayRequestAction.ResumeLoaded, action);
         Assert.Equal(-1, targetIndex);
     }
+
+    // D3 (P1-2-F1): Space/MediaPlayPause OSD is shown only when a play/open action actually runs.
+    [Theory]
+    [InlineData(PlaybackState.Idle, 0, -1, false)]
+    [InlineData(PlaybackState.Stopped, 0, -1, false)]
+    [InlineData(PlaybackState.Error, 0, -1, false)]
+    [InlineData(PlaybackState.Idle, 1, 0, true)]
+    [InlineData(PlaybackState.Stopped, 2, -1, true)]
+    [InlineData(PlaybackState.Paused, 0, -1, true)]
+    [InlineData(PlaybackState.Ended, 1, 0, true)]
+    public void Decide_D3PlayActionProducesOsdOnlyWhenNotNoOp(
+        PlaybackState state, int playlistCount, int currentIndex, bool expectedActionTaken)
+    {
+        var action = PlayRequestPolicy.Decide(state, playlistCount, currentIndex, out _);
+        var actionTaken = action != PlayRequestAction.NoOpUnloaded;
+
+        Assert.Equal(expectedActionTaken, actionTaken);
+    }
 }

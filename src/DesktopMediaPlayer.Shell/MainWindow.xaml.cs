@@ -434,9 +434,16 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void Play_Click(object sender, RoutedEventArgs e)
     {
+        _ = TryHandlePlayRequest();
+    }
+
+    // D3 (P1-2-F1): returns true only when an actual play/open action occurred,
+    // so Space/MediaPlayPause does not show "Play" OSD on NoOpUnloaded (empty playlist).
+    private bool TryHandlePlayRequest()
+    {
         if (_facade is null)
         {
-            return;
+            return false;
         }
 
         // C1: When unloaded (Idle/Stopped/Error), open the selected playlist item instead of sending Play to an idle engine.
@@ -449,12 +456,12 @@ public partial class MainWindow : Window, IPlaybackObserver
         if (action == PlayRequestAction.OpenPlaylistItem)
         {
             PlayPlaylistItemAt(targetIndex);
-            return;
+            return true;
         }
 
         if (action == PlayRequestAction.NoOpUnloaded)
         {
-            return;
+            return false;
         }
 
         // S75 Soft: Play at EOF (within 0.25s of end) restarts from 0 (keep-open pause release hypothesis).
@@ -464,6 +471,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         _facade.Play();
         _positionTimer.Start();
         ArmAutoHide();
+        return true;
     }
 
     private void Pause_Click(object sender, RoutedEventArgs e)
@@ -1541,8 +1549,10 @@ public partial class MainWindow : Window, IPlaybackObserver
                 }
                 else
                 {
-                    Play_Click(sender, e);
-                    ShowPlayPauseOsd(false);
+                    if (TryHandlePlayRequest())
+                    {
+                        ShowPlayPauseOsd(false);
+                    }
                 }
 
                 e.Handled = true;
