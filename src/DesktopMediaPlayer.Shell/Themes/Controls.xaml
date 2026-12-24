@@ -103,11 +103,7 @@
               </Track.Thumb>
             </Track>
           </Grid>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SeekThumb" Property="Opacity" Value="1"/></Trigger>
-            <Trigger Property="IsMouseCaptureWithin" Value="True"><Setter TargetName="SeekThumb" Property="Opacity" Value="1"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SeekThumb" Property="Opacity" Value="1"/></Trigger>
-          </ControlTemplate.Triggers>
+          <!-- Phase C-1 G3: SeekThumb Opacity is animated in MainWindow (120ms EaseOut/EaseIn, 0ms under Reduce Motion). -->
         </ControlTemplate>
       </Setter.Value>
     </Setter>

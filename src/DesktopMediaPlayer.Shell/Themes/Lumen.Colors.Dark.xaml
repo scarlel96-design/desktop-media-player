@@ -36,4 +36,8 @@
   <SolidColorBrush x:Key="Lumen.Legacy.ForegroundBrush" Color="#F0F0F0" />
   <SolidColorBrush x:Key="Lumen.Legacy.ChromeBrush" Color="#E6121212" />
   <SolidColorBrush x:Key="Lumen.Legacy.StatusBrush" Color="#A0FFFFFF" />
+  <Color x:Key="Lumen.Surface.ChromeBackdropColor">#CC1A1A1C</Color>
+  <SolidColorBrush x:Key="Lumen.Surface.ChromeBackdropBrush" Color="{StaticResource Lumen.Surface.ChromeBackdropColor}" />
+  <Color x:Key="Lumen.Surface.PanelBackdropColor">#D9222225</Color>
+  <SolidColorBrush x:Key="Lumen.Surface.PanelBackdropBrush" Color="{StaticResource Lumen.Surface.PanelBackdropColor}" />
 </ResourceDictionary>
