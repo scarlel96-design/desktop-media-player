@@ -2463,6 +2463,10 @@ public partial class MainWindow : Window, IPlaybackObserver
         Dispatcher.Invoke(() =>
         {
             StatusText.Text = $"State: {state}";
+            if (state == PlaybackState.Opening)
+            {
+                _durationSeconds = 0;
+            }
             SetOpeningSpinner(state == PlaybackState.Opening);
 
             if (state is PlaybackState.Playing or PlaybackState.Opening or PlaybackState.Paused)

@@ -48,8 +48,17 @@ internal struct MpvEventProperty
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct MpvEventStartFile
+{
+    public long playlist_entry_id;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct MpvEventEndFile
 {
     public int reason;
     public int error;
+    public long playlist_entry_id;
+    public long playlist_insert_id;
+    public int playlist_insert_num_entries;
 }

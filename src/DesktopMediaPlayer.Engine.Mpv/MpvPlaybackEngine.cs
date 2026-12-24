@@ -31,6 +31,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     private volatile bool _disposed;
     private int _disposeFlag; // S105: atomic Dispose entry guard
     private string? _pendingOpen;
+    private readonly FileTransitionGuard _transition = new();
     private int _volume = 100;
     private string _cscale = CscalePolicy.Lanczos;
     private readonly GpuPreference? _gpuPreference; // A5-a: null = invalid stored value (behaves as Auto)
@@ -154,6 +155,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     {
         _pendingOpen = path;
         _firstFrameRaised = false;
+        _transition.OnOpenRequested();
         CancelVoTimer();
         _seekRequestTs = 0;
         ResetDropBaselines();
@@ -185,6 +187,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     public void Close() => Post(() =>
     {
         _pendingOpen = null;
+        _transition.OnStopRequested();
         CancelVoTimer();
         var rc = 0;
         if (_mpv != nint.Zero)
@@ -235,6 +238,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     public void Stop() => Post(() =>
     {
         _seekRequestTs = 0;
+        _transition.OnStopRequested();
         CancelVoTimer();
         if (_mpv == nint.Zero)
         {
@@ -328,6 +332,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
                 if (_pendingOpen is not null)
                 {
+                    _transition.OnOpenRequested();
                     LoadFile(_pendingOpen);
                 }
             }
@@ -398,7 +403,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private double GetPositionCore()
     {
-        if (_mpv == nint.Zero)
+        if (_mpv == nint.Zero || !_transition.AcceptsPositionReads)
         {
             return 0;
         }
@@ -411,7 +416,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private double GetDurationCore()
     {
-        if (_mpv == nint.Zero)
+        if (_mpv == nint.Zero || !_transition.AcceptsPositionReads)
         {
             return 0;
         }
@@ -424,7 +429,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private double GetBufferedEndSecondsCore()
     {
-        if (_mpv == nint.Zero)
+        if (_mpv == nint.Zero || !_transition.AcceptsPositionReads)
         {
             return 0;
         }
@@ -882,7 +887,24 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 DestroyMpv();
                 SetState(PlaybackState.Idle);
                 break;
+            case MpvEventIds.StartFile:
+                if (evt.data != nint.Zero)
+                {
+                    var start = Marshal.PtrToStructure<MpvEventStartFile>(evt.data);
+                    _transition.OnStartFile(start.playlist_entry_id);
+                    _logger.Log("info", "mpv_event", $"id={evt.event_id} name=start_file state={_state} entry={start.playlist_entry_id}");
+                }
+                else
+                {
+                    LogUnhandledEvent(evt.event_id);
+                }
+                break;
             case MpvEventIds.FileLoaded:
+                if (!_transition.OnFileLoaded())
+                {
+                    _logger.Log("info", "stale_file_loaded", $"active={_transition.ActiveEntryId?.ToString(CultureInfo.InvariantCulture) ?? "none"} state={_state}");
+                    break;
+                }
 #if DMP_DIAG
                 // gpu-policy-fault=vo: first file-loaded with the policy adapter applied -> one real VO fallback.
                 if (_diagFaultVo && !_diagFaultInjected && _gpuAdapterApplied && !_gpuRetried && !_firstFrameRaised)
@@ -905,8 +927,19 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 ArmVoConfiguredTimeout();
                 break;
             case MpvEventIds.EndFile:
-                // S103: map END_FILE by reason; error -> Error, eof/unknown -> Ended, stop/quit/redirect keep state.
-                var end = LogEndFile(evt.data);
+                // S103 + B2: isolate stale END_FILE by playlist_entry_id / AwaitingStart before S103 mapping.
+                var end = ReadEndFile(evt.data);
+                var endAction = _transition.ClassifyEndFile(end?.playlist_entry_id, end?.reason ?? -1);
+                LogEndFile(end, stale: endAction == EndFileAction.IgnoreStale);
+                if (endAction == EndFileAction.IgnoreStale)
+                {
+                    var entryText = end?.playlist_entry_id.ToString(CultureInfo.InvariantCulture) ?? "none";
+                    var activeText = _transition.ActiveEntryId?.ToString(CultureInfo.InvariantCulture) ?? "none";
+                    var reasonText = end is { } e ? $"{EndFileReasonName(e.reason)}({e.reason})" : "none";
+                    _logger.Log("info", "stale_end_file", $"reason={reasonText} entry={entryText} active={activeText}");
+                    break;
+                }
+
                 if (end is { reason: 4 } failed)
                 {
                     if (TryGpuFallback(GpuFallbackPolicy.StageForEndFileError(failed.error)))
@@ -928,7 +961,10 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 break;
             case MpvEventIds.PlaybackRestart:
                 LogSeekLatency();
-                MaybeFirstFrame();
+                if (_transition.OnPlaybackRestart())
+                {
+                    MaybeFirstFrame();
+                }
                 break;
             case MpvEventIds.LogMessage:
 #if DMP_DIAG
@@ -1116,6 +1152,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         _gpuAdapterApplied = false;
         _logger.Log("warn", "gpu_policy", "fallback=1 reason=vo_init_failed");
         SetPropertyChecked("d3d11-adapter", "", "gpu_policy");
+        _transition.OnOpenRequested();
         CancelVoTimer();
         SetState(PlaybackState.Opening);
         LoadFile(_pendingOpen);
@@ -1154,24 +1191,29 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         _logger.Log("info", "mpv_event", $"id={id} name={name} state={_state}");
     }
 
-    private MpvEventEndFile? LogEndFile(nint data)
+    private static MpvEventEndFile? ReadEndFile(nint data) =>
+        data == nint.Zero ? null : Marshal.PtrToStructure<MpvEventEndFile>(data);
+
+    private static string EndFileReasonName(int reason) => reason switch
     {
-        if (data == nint.Zero)
+        0 => "eof",
+        2 => "stop",
+        3 => "quit",
+        4 => "error",
+        5 => "redirect",
+        _ => "unknown",
+    };
+
+    private void LogEndFile(MpvEventEndFile? end, bool stale)
+    {
+        if (end is not { } e)
         {
-            return null;
+            return;
         }
-        var end = Marshal.PtrToStructure<MpvEventEndFile>(data);
-        var name = end.reason switch
-        {
-            0 => "eof",
-            2 => "stop",
-            3 => "quit",
-            4 => "error",
-            5 => "redirect",
-            _ => "unknown",
-        };
-        _logger.Log(end.reason == 4 ? "warn" : "info", "end_file", $"reason={name}({end.reason}) error={end.error} state={_state}");
-        return end;
+
+        var name = EndFileReasonName(e.reason);
+        var suffix = stale ? " stale=1" : string.Empty;
+        _logger.Log(e.reason == 4 ? "warn" : "info", "end_file", $"reason={name}({e.reason}) error={e.error} state={_state}{suffix}");
     }
 
     private void LogSeekLatency()
@@ -1489,6 +1531,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private void DestroyMpv()
     {
+        _transition.OnStopRequested();
         // S102: atomically take ownership so only one caller destroys the handle.
         // S104: take the handle under _handleGate so no getter is mid-call; destroy outside the lock (no UI-thread wait).
         nint h;
