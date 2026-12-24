@@ -768,6 +768,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
             {
                 // S102: event thread still alive; skip native destroy and handle disposal to avoid use-after-free.
                 _logger.Log("warn", "dispose_join_timeout", "event thread did not exit within 3s; skipped DestroyMpv");
+                // P1-3-F1: mark the handle invalid so GC/process-exit finalization never calls mpv_terminate_destroy
+                // while the hung native thread is still alive.
+                lock (_handleGate)
+                {
+                    _mpv?.SetHandleAsInvalid();
+                }
                 return;
             }
         }

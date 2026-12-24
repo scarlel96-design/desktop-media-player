@@ -1235,6 +1235,9 @@ public partial class MainWindow : Window, IPlaybackObserver
     {
         _scrubPreviewTimer.Stop();
         _scrubCoalescer.Cancel();
+        // P1-3-F2: cancellation also ends the drag so timeline updates are not frozen.
+        // The normal drag-end path (EndSeekDrag) does not call CancelScrub and keeps KI-024 release order.
+        _seekDragging = false;
     }
 
     private void VolumeSlider_DragStarted(object sender, MouseButtonEventArgs e)

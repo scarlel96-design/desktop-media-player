@@ -71,6 +71,20 @@ public sealed class MpvSafeHandleTests
     }
 
     [Fact]
+    public void SetHandleAsInvalid_ThenDispose_NeverInvokesRelease()
+    {
+        // P1-3-F1: after a Join timeout the handle is abandoned while the native thread may still run.
+        var calls = 0;
+        var handle = MpvSafeHandle.CreateForTesting(new nint(0x1357), _ => calls++);
+
+        handle.SetHandleAsInvalid();
+        handle.Dispose();
+
+        Assert.Equal(0, calls);
+        Assert.True(handle.IsClosed);
+    }
+
+    [Fact]
     public void ReleaseHandle_SwallowsExceptions_AndDoesNotThrowFromDispose()
     {
         var calls = 0;
