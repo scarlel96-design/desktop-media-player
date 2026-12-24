@@ -145,37 +145,89 @@ configure/meson options and toolchain information needed to rebuild them.
 | L9 | Relationship between Apache-2.0 components and the LGPL version | *Open* — to be reviewed at the License Gate |
 | L10 | Relinking material for the application (only if LGPL section 6(a) is chosen) | To be re-checked if the shared-library approach of section 6(b) is not used |
 
-## 5. Pending update: FFmpeg n7.1.6 rebuild (Phase B-1)
+## 5. FFmpeg n7.1.6 rebuild (Phase B-1)
 
-Phase B-1 plans to replace FFmpeg n7.1.1 with **n7.1.6** to fix
-CVE-2026-125239 (KI-032). The recommended approach rebuilds n7.1.6 together
-with mpv v0.40.0 using the same toolchain and options, as a new bundle build
-ID.
+Phase B-1 replaces FFmpeg n7.1.1 with **n7.1.6** to fix CVE-2026-125239
+(KI-032). The rebuild built n7.1.6 together with mpv v0.40.0 using the same
+toolchain ("Option B"). The SHA-256 values in this section are the measured
+values of the rebuilt bundle. The n7.1.1 baseline values in section 3 are
+kept unchanged as the historical record.
 
-- The n7.1.6 rebuild has **not** been completed. Its DLL SHA-256 values are
-  therefore **not available yet** and are deliberately left blank below.
-- The n7.1.1 baseline values in section 3 stay unchanged as the historical
-  record. The new bundle will be recorded in parallel, not by overwriting
-  the baseline.
-- Expected for n7.1.6: the six FFmpeg DLL names (SONAME) stay the same;
-  avfilter changes from 10.4.100 to 10.5.100 and avformat from 61.7.100 to
-  61.7.103; the other FFmpeg library versions stay the same.
+### 5.1 Sources and security fix
 
-Fill in after the Build Bot completes the n7.1.6 rebuild (follow-up commit):
+- FFmpeg source: n7.1.6, commit `bfc1195a2bc9b3d88cd4d1fddfb23193a6ef08ee`.
+- The fix for **CVE-2026-125239**, commit
+  `de333a373fa067be1ca330b27da8caec639cda90` (`de333a373f`,
+  "avcodec/dxva2_hevc: reject tile counts the DXVA picture parameters cannot
+  hold"), is included in n7.1.6 (confirmed as an ancestor of the built
+  source).
+- mpv source: v0.40.0, commit `e48ac7ce08462f5e33af6ef9deeac6fa87eef01e`
+  (unchanged version).
+- New bundle build ID: not assigned in the recorded rebuild evidence.
+
+### 5.2 Build options (n7.1.6 bundle)
+
+- **FFmpeg:** `--disable-gpl --disable-nonfree --disable-version3
+  --enable-shared --disable-static --disable-programs --disable-doc
+  --disable-debug --enable-d3d11va --enable-dxva2 --enable-zlib
+  --disable-bzlib`. Recorded result: `FFMPEG_LICENSE` = "LGPL version 2.1 or
+  later", `CONFIG_GPL` = 0, `CONFIG_NONFREE` = 0, `CONFIG_VERSION3` = 0.
+- **mpv:** `-Dgpl=false -Dlua=disabled` (among other options). Recorded
+  result: `HAVE_GPL` = 0, `HAVE_LUA` = 0.
+
+### 5.3 DLL SHA-256 (n7.1.6 bundle, 19 DLLs)
+
+Rebuilt (7):
 
 | DLL | Component / version (n7.1.6 bundle) | License | SHA-256 (n7.1.6 bundle) |
 |---|---|---|---|
-| New bundle build ID | *pending* | — | bundle zip: *pending* |
-| `avcodec-61.dll` | FFmpeg n7.1.6 · 61.19.101 (expected) | LGPL-2.1-or-later | *pending* |
-| `avformat-61.dll` | FFmpeg n7.1.6 · 61.7.103 (expected) | LGPL-2.1-or-later | *pending* |
-| `avutil-59.dll` | FFmpeg n7.1.6 · 59.39.100 (expected) | LGPL-2.1-or-later | *pending* |
-| `avfilter-10.dll` | FFmpeg n7.1.6 · 10.5.100 (expected) | LGPL-2.1-or-later | *pending* |
-| `swresample-5.dll` | FFmpeg n7.1.6 · 5.3.100 (expected) | LGPL-2.1-or-later | *pending* |
-| `swscale-8.dll` | FFmpeg n7.1.6 · 8.3.100 (expected) | LGPL-2.1-or-later | *pending* |
-| `libmpv-2.dll` | mpv v0.40.0 (rebuilt against n7.1.6) | LGPL-2.1-or-later | *pending* |
-| Other DLLs (section 3.3, 3.4) | unchanged sources; SHA-256 to be re-recorded | as in section 3 | *pending* |
+| `avcodec-61.dll` | FFmpeg n7.1.6 · 61.19.101 | LGPL-2.1-or-later | `ad79b449c326c0a08fc0867e81274c6b17296f81842bac90e33f304773a88aaa` |
+| `avformat-61.dll` | FFmpeg n7.1.6 · 61.7.103 | LGPL-2.1-or-later | `c0f1589bd1a0e2077f84a1fbe11f3052daaa1eeb9133edbf94a200994bc03fe6` |
+| `avutil-59.dll` | FFmpeg n7.1.6 · 59.39.100 | LGPL-2.1-or-later | `1a6e4c78c050b37e2eef48c2852fffdfe28648c4fbb7b2c0f0b792d5055cad8c` |
+| `avfilter-10.dll` | FFmpeg n7.1.6 · 10.5.100 | LGPL-2.1-or-later | `c255c25c26510651d1afda856341406b87bfe9c2d82ff3f698e8c60e71114d6a` |
+| `swresample-5.dll` | FFmpeg n7.1.6 · 5.3.100 | LGPL-2.1-or-later | `2b851dbf5401a4980d2a9ce9b92a1e3d1d516dac126c2854446c53042675f730` |
+| `swscale-8.dll` | FFmpeg n7.1.6 · 8.3.100 | LGPL-2.1-or-later | `a71f02cca7bd965b4591416b264307fbbfd188330d6b4c92e91fc6cba38c0bf1` |
+| `libmpv-2.dll` | mpv v0.40.0 (rebuilt against n7.1.6) | LGPL-2.1-or-later | `8fda8c84e34b6090f0fa82b2c8116ae30796cc4021c1d069961ccb6403fd5727` |
 
-Build and runtime verification of the n7.1.6 bundle: Windows NOT TESTED.
+Carried over unchanged from the n7.1.1 baseline `BLD-20260905-NATIVE-002`
+(12; identical SHA-256):
+
+| DLL | Component / version | License | SHA-256 (n7.1.6 bundle) |
+|---|---|---|---|
+| `libplacebo-349.dll` | libplacebo v7.349.0 | LGPL-2.1-or-later | `bb836a66fbf23d0fdfc499c06860eeb7c775e3ed7f3fdc164f484dc1555ca13a` |
+| `libass-9.dll` | libass 0.17.3 | ISC | `d2532b3f77e134d83c3b1da280f46b9b7dc8e91490664072234d1e04415a7c0b` |
+| `libfreetype-6.dll` | FreeType 2.13.3 | FTL (dual-licensed; see section 3.3) | `7d6fa1f11ec7fa1f10e9aa3045c7ca0f105384aacfa7fea013e7be92372e0ddc` |
+| `libfribidi-0.dll` | FriBidi 1.0.16 | LGPL-2.1-or-later | `28858efac562b2edb8061525365f30b7bbe7c7b68244038dfc2fce768c3c384e` |
+| `libharfbuzz-0.dll` | HarfBuzz 10.2.0 | MIT ("Old MIT") | `24c8734d7f0bacaf544e9ef9aec1b41ee0172be9574addf9b2f32f1313904327` |
+| `libshaderc_shared.dll` | shaderc v2024.1 | Apache-2.0 | `1d4445e3564d033e69ff0777b356a5eca090df5f3dbe35a3de611e49ef524ad3` |
+| `libSPIRV-Tools-shared.dll` | SPIRV-Tools (shaderc dependency) | Apache-2.0 (see section 3.3) | `64515c6e324d6842fa2fcc82148ea7c5285cdffd8e6c7bded11ae7be66009e67` |
+| `libspirv-cross-c-shared.dll` | SPIRV-Cross vulkan-sdk-1.3.296.0 | Apache-2.0 | `fc46049acaacc75a2d2aef54372d770982cc2a1bef0860a02ebd4546849da957` |
+| `zlib1.dll` | zlib 1.3.1 | Zlib | `b76a6ab53784d28090b6d36cb22c61befecd8e60ab86532cc97eceebb74c009d` |
+| `libgcc_s_seh-1.dll` | MinGW-w64 / GCC runtime | Not recorded (*open*) | `172cfdc9d83703ec0a0ca2cee08f6cf2a166b801717ee51a56b3a63b36bc2f83` |
+| `libstdc++-6.dll` | MinGW-w64 / GCC runtime | Not recorded (*open*) | `5fe5d4d8f6636eb6f2dc55be99dc5dc8a6c40db1abdf592e84480d1e6985abd0` |
+| `libwinpthread-1.dll` | MinGW-w64 runtime | Not recorded (*open*) | `fc3cd567190f3f24e8201c2e1602f7d1f1e583a572efb7dbd8746d7928538e94` |
+
+The six FFmpeg DLL names (SONAME) are unchanged. Compared with the baseline,
+avfilter changed from 10.4.100 to 10.5.100 and avformat from 61.7.100 to
+61.7.103; the other FFmpeg library versions are the same.
+
+### 5.4 Verification status (n7.1.6 bundle)
+
+- Static binary and license checks of the rebuilt bundle: PASS (19 PE32+
+  x64 DLLs, SONAME unchanged, no unresolved imports, no remaining n7.1.1
+  strings, LGPL-2.1-or-later strings present).
+- Independent binary review: **CONDITIONAL PASS** — the static content
+  review of the bundle was met; at the time of that review the Windows
+  runtime, WPF and CI checks were not yet covered, and the review is not an
+  approval to distribute.
+- Windows runtime verification (Windows Release/x64, isolated `--data-dir`
+  runs): **PASS** — 17 launches / 17 exits, all `ExitCode=0`; Smoke A/B and
+  the regression checks passed; the rebuilt native DLLs were loaded from the
+  application folder.
+- `hwdec-codecs=h264,vc1,vp8,vp9,av1,prores` was observed in all 17 cases, so
+  HEVC hardware decoding stays excluded (SEC-HEVC-01). **C8 HEVC HOLD is
+  still maintained**; no HEVC verdict is given (see section 9).
+- This documentation commit itself ran no build or test.
 
 ## 6. .NET and NuGet
 
@@ -227,9 +279,9 @@ code are therefore present in the binaries.
   HEVC is decoded in software.
 - **KI-032** (FFmpeg CVE-2026-125239) is **Open**.
 - **C8 HEVC HOLD:** HEVC remains on HOLD; no HEVC verdict is given.
-- Replacing FFmpeg with n7.1.6 fixes CVE-2026-125239 at source level, but
-  the **SEC-HEVC-01 mitigation and the C8 HEVC HOLD stay in place** until a
-  separate decision is made. Phase B-1 does not lift them.
+- The FFmpeg n7.1.6 rebuild (section 5) includes the CVE-2026-125239 fix
+  (`de333a373f`), but the **SEC-HEVC-01 mitigation and the C8 HEVC HOLD stay
+  in place** until a separate decision is made. Phase B-1 does not lift them.
 - Hardware decoding is delegated to the OS/GPU decoder (D3D11VA/DXVA2);
   software decoding is done by the bundled FFmpeg decoders. In both cases,
   the patent assessment depends on distribution form, region and commercial
