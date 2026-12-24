@@ -157,7 +157,7 @@ public sealed class AtomicFileWriterAndStoreTests : IDisposable
     public void TryReadJson_ChromePinSchema_CorruptJson_QuarantinesFile()
     {
         var path = Path.Combine(_tempDir, "chrome-pin-prefs.json");
-        File.WriteAllText(path, "{"Pinned":tru");
+        File.WriteAllText(path, "{\"Pinned\":tru");
 
         var ok = AtomicFileWriter.TryReadJson<ChromePinPrefsDto>(
             path,
@@ -179,7 +179,7 @@ public sealed class AtomicFileWriterAndStoreTests : IDisposable
     public void TryReadJson_LastOpenDirectorySchema_CorruptJson_QuarantinesFile()
     {
         var path = Path.Combine(_tempDir, "last-open-directory-prefs.json");
-        File.WriteAllText(path, "{"Directory":");
+        File.WriteAllText(path, "{\"Directory\":");
 
         var ok = AtomicFileWriter.TryReadJson<LastOpenDirectoryPrefsDto>(
             path,
@@ -223,7 +223,7 @@ public sealed class AtomicFileWriterAndStoreTests : IDisposable
     public void TryReadJson_ThemeSchema_CorruptJson_QuarantinesFile()
     {
         var path = Path.Combine(_tempDir, "theme-prefs.json");
-        File.WriteAllText(path, "{"Theme":123");
+        File.WriteAllText(path, "{\"Theme\":123");
 
         var ok = AtomicFileWriter.TryReadJson<ThemePrefsDto>(
             path,
@@ -245,7 +245,7 @@ public sealed class AtomicFileWriterAndStoreTests : IDisposable
     public void TryReadJson_ThemeSchema_UnknownThemeValue_NotQuarantined()
     {
         var path = Path.Combine(_tempDir, "theme-prefs.json");
-        File.WriteAllText(path, "{"Theme":"UnknownMode"}");
+        File.WriteAllText(path, "{\"Theme\":\"UnknownMode\"}");
 
         var ok = AtomicFileWriter.TryReadJson<ThemePrefsDto>(
             path,
@@ -289,7 +289,7 @@ public sealed class AtomicFileWriterAndStoreTests : IDisposable
     public void TryReadJson_VolumeSchema_CorruptJson_QuarantinesFile()
     {
         var path = Path.Combine(_tempDir, "volume-prefs.json");
-        File.WriteAllText(path, "{"Volume":"not-an-int","Mute":false}");
+        File.WriteAllText(path, "{\"Volume\":\"not-an-int\",\"Mute\":false}");
 
         var ok = AtomicFileWriter.TryReadJson<VolumePrefsDto>(
             path,
