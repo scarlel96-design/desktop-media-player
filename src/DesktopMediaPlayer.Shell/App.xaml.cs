@@ -59,6 +59,7 @@ public partial class App : Application
         Facade.RenderHost = Engine.RenderHost;
         Engine.Observer = Facade;
         Engine.AudioObserver = Facade;
+        Engine.RenderObserver = Facade;
         Playlist = new MinimalPlaylistService(Facade);
         ResumeStore = new FileResumeStore(Logger);
 #if DMP_DIAG

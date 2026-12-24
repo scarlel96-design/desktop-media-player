@@ -21,7 +21,7 @@ namespace DesktopMediaPlayer.Shell;
 /// Phase A Shell: UX-001 chrome through S19 (theme prefs Soft).
 /// Facade-only. Blur OFF. No settings search / P1.
 /// </summary>
-public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserver
+public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserver, IVideoRenderObserver
 {
     private readonly DispatcherTimer _positionTimer;
     private readonly DispatcherTimer _autoHideTimer;
@@ -52,8 +52,13 @@ public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserv
     private const double SubtitleOffsetStepSeconds = 0.1;
     private static readonly TimeSpan OsdVisible = TimeSpan.FromSeconds(1.2);
     private UiPrefs _uiPrefs = UiPrefs.Default;
+    private volatile bool _closed;
     private AudioPrefs _audioPrefs = AudioPrefs.Default;
     private AudioPreset _soundPreset = AudioPreset.Off;
+    private VideoRenderPrefs _renderPrefs = VideoRenderPrefs.Default;
+    private ToneMappingMode _requestedToneMapping = ToneMappingMode.Auto;
+    private bool _toneMappingFailed;
+    private bool _renderUiSync;
     private bool _soundPresetFailed;
     private bool _suppressSoundOptionEvent;
     private bool _audioErrorShown;
@@ -88,6 +93,8 @@ public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserv
         _uiPrefs = UiPrefsStore.LoadOrCreate(log: LogUiPrefs);
         _audioPrefs = AudioPrefsStore.LoadOrCreate(log: LogAudioPrefs);
         _soundPreset = _audioPrefs.SoundPreset;
+        _renderPrefs = VideoRenderPrefsStore.LoadOrCreate(log: LogRenderPrefs);
+        _requestedToneMapping = _renderPrefs.ToneMapping;
         _audioNoticeTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(AudioOutputNoticePolicy.CoalesceWindowMs)
@@ -179,6 +186,8 @@ public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserv
         _facade.AddObserver(this);
         _facade.AddAudioObserver(this);
         _facade.SetSoundPreset(_soundPreset);
+        _facade.AddRenderObserver(this);
+        _facade.SetToneMapping(_requestedToneMapping);
         RefreshTransportEnabled();
         ApplyPersistedVolumePrefs();
         ApplyPersistedPlaylistPrefs();
@@ -2149,6 +2158,165 @@ public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserv
         (Application.Current as App)?.Logger?.Log(level, code, detail);
     }
 
+    private static void LogRenderPrefs(string level, string code, string detail)
+    {
+        (Application.Current as App)?.Logger?.Log(level, code, detail);
+    }
+
+    private void RenderToneMapOption_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_renderUiSync || _facade is null || _closed)
+        {
+            return;
+        }
+
+        ToneMappingMode requested;
+        if (ReferenceEquals(sender, RenderToneMapBt2390Option))
+        {
+            requested = ToneMappingMode.Bt2390;
+        }
+        else if (ReferenceEquals(sender, RenderToneMapSplineOption))
+        {
+            requested = ToneMappingMode.Spline;
+        }
+        else if (ReferenceEquals(sender, RenderToneMapReinhardOption))
+        {
+            requested = ToneMappingMode.Reinhard;
+        }
+        else if (ReferenceEquals(sender, RenderToneMapClipOption))
+        {
+            requested = ToneMappingMode.Clip;
+        }
+        else
+        {
+            requested = ToneMappingMode.Auto;
+        }
+
+        if (!_toneMappingFailed && requested == _requestedToneMapping)
+        {
+            return;
+        }
+
+        _requestedToneMapping = requested;
+        _ = _facade.SetToneMapping(requested);
+        var state = _facade.GetVideoRenderState();
+        _toneMappingFailed = state.ApplyFailed;
+        if (!state.ApplyFailed && state.FallbackReason != ToneMappingFallbackReason.RendererUnsupported)
+        {
+            _renderPrefs = new VideoRenderPrefs(requested);
+            VideoRenderPrefsStore.Persist(_renderPrefs, log: LogRenderPrefs);
+            RefreshRenderSection();
+            ShowOsd(RenderSectionPresenter.FormatOsd(state.EffectiveMode));
+        }
+        else
+        {
+            RefreshRenderSection();
+        }
+    }
+
+    private void RefreshRenderSection()
+    {
+        var state = _facade?.GetVideoRenderState()
+            ?? new VideoRenderState(
+                _requestedToneMapping,
+                _requestedToneMapping,
+                "auto",
+                RendererKind.Unknown,
+                HdrTransferKind.Unknown,
+                OutputTransferKind.Unknown,
+                false,
+                false,
+                ToneMappingFallbackReason.None,
+                _toneMappingFailed,
+                false,
+                PlaybackState.Idle);
+
+        var view = RenderSectionPresenter.Present(state);
+        _renderUiSync = true;
+        try
+        {
+            RenderRendererText.Text = view.RendererText;
+            RenderContentText.Text = view.ContentText;
+            RenderDisplayText.Text = view.DisplayText;
+            RenderProcessingText.Text = view.ProcessingText;
+
+            RenderToneMapAutoOption.IsChecked = state.RequestedMode == ToneMappingMode.Auto;
+            RenderToneMapBt2390Option.IsChecked = state.RequestedMode == ToneMappingMode.Bt2390;
+            RenderToneMapSplineOption.IsChecked = state.RequestedMode == ToneMappingMode.Spline;
+            RenderToneMapReinhardOption.IsChecked = state.RequestedMode == ToneMappingMode.Reinhard;
+            RenderToneMapClipOption.IsChecked = state.RequestedMode == ToneMappingMode.Clip;
+
+            RenderToneMapAutoOption.IsEnabled = view.OptionsEnabled;
+            RenderToneMapBt2390Option.IsEnabled = view.OptionsEnabled;
+            RenderToneMapSplineOption.IsEnabled = view.OptionsEnabled;
+            RenderToneMapReinhardOption.IsEnabled = view.OptionsEnabled;
+            RenderToneMapClipOption.IsEnabled = view.OptionsEnabled;
+
+            if (string.IsNullOrEmpty(view.ReasonText))
+            {
+                RenderReasonText.Text = string.Empty;
+                RenderReasonText.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                RenderReasonText.Text = view.ReasonText;
+                RenderReasonText.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            _renderUiSync = false;
+        }
+    }
+
+    public void OnVideoRenderChanged(VideoRenderChange change)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            _toneMappingFailed = change.State.ApplyFailed;
+            if (_flyoutState.MediaInfoOpen)
+            {
+                RefreshRenderSection();
+            }
+        });
+    }
+
+    public void OnToneMappingFallback(ToneMappingMode requested, ToneMappingMode effective, ToneMappingFallbackReason reason)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            if (reason == ToneMappingFallbackReason.SetRejected)
+            {
+                _toneMappingFailed = true;
+            }
+
+            if (_flyoutState.MediaInfoOpen)
+            {
+                RefreshRenderSection();
+            }
+        });
+    }
+
     private void CloseTrackFlyout_Click(object sender, RoutedEventArgs e)
     {
         ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.Close(_flyoutState, FlyoutSlot.Track));
@@ -3184,6 +3352,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserv
             "Video: " + (info.VideoCodec ?? "-") + " " + info.Width + "x" + info.Height + "\n" +
             "Audio: " + (info.AudioCodec ?? "-") + "\n" +
             "Duration: " + FormatTime(info.DurationSeconds, info.DurationSeconds > 0);
+        RefreshRenderSection();
         _flyoutKind = null;
         ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.Open(_flyoutState, FlyoutSlot.MediaInfo));
         ShowChrome();
@@ -3198,6 +3367,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserv
 
     protected override void OnClosed(EventArgs e)
     {
+        _closed = true;
 #if DMP_DIAG
         (Application.Current as App)?.DiagSeek?.Stop();
 #endif
@@ -3225,6 +3395,7 @@ public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserv
         try
         {
             _facade?.RenderHost?.Detach();
+            _facade?.RemoveRenderObserver(this);
             _facade?.RemoveAudioObserver(this);
             _facade?.RemoveObserver(this);
         }

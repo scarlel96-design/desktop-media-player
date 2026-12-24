@@ -8,7 +8,8 @@ namespace DesktopMediaPlayer.Playback;
 /// path validation, observer fan-out, and native health probe (KI-010).
 /// </summary>
 public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INativeRuntimeProbe, ISeekTelemetry,
-                                     IAudioControl, IAudioControlObserver
+                                     IAudioControl, IAudioControlObserver,
+                                     IVideoRenderControl, IVideoRenderObserver
 {
     private readonly IPlaybackEngine _inner;
     private long _seekSeq;
@@ -17,6 +18,8 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
     private readonly List<IPlaybackObserver> _observers = new();
     private readonly object _audioObserversGate = new();
     private readonly List<IAudioControlObserver> _audioObservers = new();
+    private readonly object _renderObserversGate = new();
+    private readonly List<IVideoRenderObserver> _renderObservers = new();
     private readonly object _positionGate = new();
     private readonly object _positionDeliverGate = new();
     private readonly Queue<(double Position, double Duration)> _positionDeliverQueue = new();
@@ -526,6 +529,125 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
         }
     }
 
+    // --- Phase C-2: IVideoRenderControl / IVideoRenderObserver (additive-only) ---
+
+    public void AddRenderObserver(IVideoRenderObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        lock (_renderObserversGate)
+        {
+            if (!_disposed && !_renderObservers.Contains(observer))
+            {
+                _renderObservers.Add(observer);
+            }
+        }
+    }
+
+    public void RemoveRenderObserver(IVideoRenderObserver observer)
+    {
+        if (observer is null)
+        {
+            return;
+        }
+
+        lock (_renderObserversGate)
+        {
+            _renderObservers.Remove(observer);
+        }
+    }
+
+    public ToneMappingMode SetToneMapping(ToneMappingMode mode)
+    {
+        if (_disposed)
+        {
+            return ToneMappingMode.Auto;
+        }
+
+        return _inner is IVideoRenderControl render ? render.SetToneMapping(mode) : ToneMappingMode.Auto;
+    }
+
+    public VideoRenderState GetVideoRenderState()
+    {
+        if (_disposed)
+        {
+            return new VideoRenderState(
+                ToneMappingMode.Auto,
+                ToneMappingMode.Auto,
+                "auto",
+                RendererKind.Unknown,
+                HdrTransferKind.Unknown,
+                OutputTransferKind.Unknown,
+                false,
+                false,
+                ToneMappingFallbackReason.None,
+                false,
+                false,
+                PlaybackState.Idle);
+        }
+
+        return _inner is IVideoRenderControl render
+            ? render.GetVideoRenderState()
+            : new VideoRenderState(
+                ToneMappingMode.Auto,
+                ToneMappingMode.Auto,
+                "auto",
+                RendererKind.Unknown,
+                HdrTransferKind.Unknown,
+                OutputTransferKind.Unknown,
+                false,
+                false,
+                ToneMappingFallbackReason.None,
+                false,
+                false,
+                GetState());
+    }
+
+    public void OnVideoRenderChanged(VideoRenderChange change)
+    {
+        if (_disposed || change is null)
+        {
+            return;
+        }
+
+        FanOutRender(o => o.OnVideoRenderChanged(change));
+    }
+
+    public void OnToneMappingFallback(ToneMappingMode requested, ToneMappingMode effective, ToneMappingFallbackReason reason)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        FanOutRender(o => o.OnToneMappingFallback(requested, effective, reason));
+    }
+
+    private void FanOutRender(Action<IVideoRenderObserver> action)
+    {
+        IVideoRenderObserver[] snapshot;
+        lock (_renderObserversGate)
+        {
+            if (_disposed || _renderObservers.Count == 0)
+            {
+                return;
+            }
+
+            snapshot = _renderObservers.ToArray();
+        }
+
+        foreach (var observer in snapshot)
+        {
+            try
+            {
+                action(observer);
+            }
+            catch
+            {
+                // Observer exceptions must not break playback.
+            }
+        }
+    }
+
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     public void Dispose()
@@ -584,6 +706,11 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
         lock (_audioObserversGate)
         {
             _audioObservers.Clear();
+        }
+
+        lock (_renderObserversGate)
+        {
+            _renderObservers.Clear();
         }
     }
 }

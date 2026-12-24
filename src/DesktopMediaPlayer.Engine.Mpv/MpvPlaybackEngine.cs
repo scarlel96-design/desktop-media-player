@@ -11,7 +11,7 @@ namespace DesktopMediaPlayer.Engine.Mpv;
 /// <summary>
 /// libmpv engine host. UI thread posts commands; a dedicated engine thread owns the mpv handle.
 /// </summary>
-public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, ISeekTelemetry, IAudioControl
+public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, ISeekTelemetry, IAudioControl, IVideoRenderControl
 {
     private readonly SpikeLogger _logger;
     private readonly ConcurrentQueue<Action> _queue = new();
@@ -26,6 +26,21 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
     private bool _filterFailed;
     private readonly AudioDeviceMonitor _audioDeviceMonitor = new();
     private volatile IAudioControlObserver? _audioObserver;
+    private readonly object _renderGate = new();
+    private ToneMappingMode _requestedToneMapping = ToneMappingMode.Auto;
+    private ToneMappingMode _effectiveToneMapping = ToneMappingMode.Auto;
+    private string _appliedToneMappingCurve = string.Empty;
+    private ToneMappingMode? _pendingToneMapping;
+    private RendererKind _rendererKind = RendererKind.Unknown;
+    private HdrTransferKind _contentTransfer = HdrTransferKind.Unknown;
+    private OutputTransferKind _outputTransfer = OutputTransferKind.Unknown;
+    private bool _sourceIsBt2020;
+    private bool _hardwareDecoded;
+    private ToneMappingFallbackReason _toneMappingFallbackReason = ToneMappingFallbackReason.None;
+    private bool _toneMappingApplyFailed;
+    private bool _hasVideo;
+    private VideoRenderState? _lastNotifiedRenderState;
+    private volatile IVideoRenderObserver? _renderObserver;
     // S104 C2: serializes UI-thread handle reads with DestroyMpv handle release.
     private readonly object _handleGate = new();
     private readonly SynchronizationContext? _sync;
@@ -211,6 +226,13 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
     {
         get => _audioObserver;
         set => _audioObserver = value;
+    }
+
+    /// <summary>Phase C-2 additive video render observer. Invoked outside locks.</summary>
+    public IVideoRenderObserver? RenderObserver
+    {
+        get => _renderObserver;
+        set => _renderObserver = value;
     }
 
     public IRenderHost RenderHost { get; }
@@ -956,9 +978,14 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
         ObservePropertyChecked(4, "osd-dimensions", MpvFormat.None);
         ObservePropertyChecked(5, "audio-device-list", MpvFormat.None);
         ObservePropertyChecked(6, "current-ao", MpvFormat.String);
+        ObservePropertyChecked(7, "current-vo", MpvFormat.None);
+        ObservePropertyChecked(8, "video-params", MpvFormat.None);
+        ObservePropertyChecked(9, "video-target-params", MpvFormat.None);
         SetPropertyChecked("volume", _volume.ToString(CultureInfo.InvariantCulture), "post_init");
         HandleAudioDeviceListRaw(MpvNative.GetPropertyAndFree(EngineMpvHandle, "audio-device-list"));
         ApplyPendingSoundPresetOnEngineThread();
+        RefreshRenderStateOnEngineThread(reapplyOnRendererChange: false);
+        ApplyPendingToneMappingOnEngineThread();
         _logger.Log("info", "sec_options", $"ytdl={ReadSecurityOption("ytdl")} load-scripts={ReadSecurityOption("load-scripts")} hwdec-codecs={ReadSecurityOption("hwdec-codecs")}");
 #if DMP_DIAG
         LogDiagOptions(diag);
@@ -1115,6 +1142,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
 #endif
                 SetState(PlaybackState.Playing);
                 ReverifySoundPresetOnFileLoaded();
+                RefreshRenderStateOnEngineThread(reapplyOnRendererChange: true);
                 ArmVoConfiguredTimeout();
                 break;
             case MpvEventIds.EndFile:
@@ -1231,6 +1259,18 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
         {
             var ao = MpvNative.GetPropertyAndFree(EngineMpvHandle, "current-ao");
             _logger.Log("info", "audio_ao_changed", $"active={(!string.IsNullOrWhiteSpace(ao) ? "yes" : "no")}");
+        }
+        else if (string.Equals(name, "current-vo", StringComparison.Ordinal))
+        {
+            RefreshRenderStateOnEngineThread(reapplyOnRendererChange: true);
+        }
+        else if (string.Equals(name, "video-params", StringComparison.Ordinal))
+        {
+            RefreshRenderStateOnEngineThread(reapplyOnRendererChange: true);
+        }
+        else if (string.Equals(name, "video-target-params", StringComparison.Ordinal))
+        {
+            RefreshRenderStateOnEngineThread(reapplyOnRendererChange: true);
         }
     }
 
@@ -1986,6 +2026,313 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, IS
         catch (Exception ex)
         {
             _logger.Log("warn", "audio_observer_exception", $"{ex.GetType().Name}");
+        }
+    }
+
+    // --- Phase C-2: IVideoRenderControl ---
+
+    public ToneMappingMode SetToneMapping(ToneMappingMode mode)
+    {
+        if (_disposed)
+        {
+            return ToneMappingMode.Auto;
+        }
+
+        var normalized = HdrToneMappingPolicy.NormalizeMode(mode);
+        if (!HasMpvHandle)
+        {
+            lock (_renderGate)
+            {
+                _requestedToneMapping = normalized;
+                _pendingToneMapping = normalized;
+                _effectiveToneMapping = normalized;
+                _toneMappingFallbackReason = ToneMappingFallbackReason.None;
+                _toneMappingApplyFailed = false;
+            }
+
+            NotifyRenderStateIfChanged(rendererChanged: false, contentChanged: false);
+            return normalized;
+        }
+
+        return ApplyToneMappingWithHandle(normalized, stage: "set");
+    }
+
+    public VideoRenderState GetVideoRenderState()
+    {
+        if (_disposed)
+        {
+            return new VideoRenderState(
+                ToneMappingMode.Auto,
+                ToneMappingMode.Auto,
+                HdrToneMappingPolicy.CurveAuto,
+                RendererKind.Unknown,
+                HdrTransferKind.Unknown,
+                OutputTransferKind.Unknown,
+                false,
+                false,
+                ToneMappingFallbackReason.None,
+                false,
+                false,
+                PlaybackState.Idle);
+        }
+
+        var playbackState = GetState();
+        lock (_renderGate)
+        {
+            return BuildVideoRenderStateLocked(playbackState);
+        }
+    }
+
+    private VideoRenderState BuildVideoRenderStateLocked(PlaybackState playbackState)
+    {
+        var curve = string.IsNullOrEmpty(_appliedToneMappingCurve)
+            ? HdrToneMappingPolicy.ToMpvValue(_effectiveToneMapping)
+            : _appliedToneMappingCurve;
+        return new VideoRenderState(
+            RequestedMode: _requestedToneMapping,
+            EffectiveMode: _effectiveToneMapping,
+            EffectiveCurve: curve,
+            Renderer: _rendererKind,
+            Content: _contentTransfer,
+            Output: _outputTransfer,
+            SourceIsBt2020: _sourceIsBt2020,
+            HardwareDecoded: _hardwareDecoded,
+            FallbackReason: _toneMappingFallbackReason,
+            ApplyFailed: _toneMappingApplyFailed,
+            HasVideo: _hasVideo,
+            PlaybackState: playbackState);
+    }
+
+    private void ApplyPendingToneMappingOnEngineThread()
+    {
+        ToneMappingMode? pending;
+        lock (_renderGate)
+        {
+            pending = _pendingToneMapping;
+            _pendingToneMapping = null;
+        }
+
+        if (pending is { } mode)
+        {
+            ApplyToneMappingWithHandle(mode, stage: "init");
+        }
+    }
+
+    private void RefreshRenderStateOnEngineThread(bool reapplyOnRendererChange)
+    {
+        if (!HasMpvHandle || _disposed)
+        {
+            return;
+        }
+
+        var h = EngineMpvHandle;
+        var currentVo = MpvNative.GetPropertyAndFree(h, "current-vo");
+        var vid = MpvNative.GetPropertyAndFree(h, "vid");
+        var hasVideo = !string.IsNullOrWhiteSpace(vid)
+                       && !string.Equals(vid.Trim(), "no", StringComparison.OrdinalIgnoreCase);
+        var gamma = MpvNative.GetPropertyAndFree(h, "video-params/gamma");
+        var primaries = MpvNative.GetPropertyAndFree(h, "video-params/primaries");
+        var targetGamma = MpvNative.GetPropertyAndFree(h, "video-target-params/gamma");
+        var hwdec = MpvNative.GetPropertyAndFree(h, "hwdec-current");
+
+        var renderer = HdrToneMappingPolicy.ClassifyRenderer(currentVo);
+        var content = HdrToneMappingPolicy.ClassifyContent(gamma, hasVideo);
+        var output = HdrToneMappingPolicy.ClassifyOutput(targetGamma);
+        var isBt2020 = HdrToneMappingPolicy.IsBt2020(primaries);
+        var hwDecoded = HdrToneMappingPolicy.IsHardwareDecoded(hwdec);
+
+        bool rendererChanged;
+        bool contentChanged;
+        ToneMappingMode requested;
+        lock (_renderGate)
+        {
+            rendererChanged = renderer != _rendererKind;
+            contentChanged = content != _contentTransfer;
+            _rendererKind = renderer;
+            _contentTransfer = content;
+            _outputTransfer = output;
+            _sourceIsBt2020 = isBt2020;
+            _hardwareDecoded = hwDecoded;
+            _hasVideo = hasVideo;
+            requested = _requestedToneMapping;
+        }
+
+        if (reapplyOnRendererChange && rendererChanged)
+        {
+            ApplyToneMappingWithHandle(requested, stage: "renderer_changed");
+        }
+
+        NotifyRenderStateIfChanged(rendererChanged, contentChanged);
+    }
+
+    private ToneMappingMode ApplyToneMappingWithHandle(ToneMappingMode requested, string stage)
+    {
+        var normalized = HdrToneMappingPolicy.NormalizeMode(requested);
+
+        var (hasHandle, currentVo) = WithMpvHandle(
+            (false, (string?)null),
+            h => (true, MpvNative.GetPropertyAndFree(h, "current-vo")));
+
+        if (!hasHandle)
+        {
+            lock (_renderGate)
+            {
+                _requestedToneMapping = normalized;
+                _pendingToneMapping = normalized;
+            }
+
+            return normalized;
+        }
+
+        var renderer = HdrToneMappingPolicy.ClassifyRenderer(currentVo);
+        var resolution = HdrToneMappingPolicy.ResolveCurve(normalized, renderer);
+
+        if (!resolution.ShouldApply)
+        {
+            bool rendererChanged;
+            lock (_renderGate)
+            {
+                rendererChanged = renderer != _rendererKind;
+                _rendererKind = renderer;
+                _requestedToneMapping = normalized;
+                _pendingToneMapping = null;
+                _effectiveToneMapping = ToneMappingMode.Auto;
+                _toneMappingFallbackReason = resolution.FallbackReason;
+                _toneMappingApplyFailed = false;
+            }
+
+            NotifyRenderStateIfChanged(rendererChanged, contentChanged: false);
+            return ToneMappingMode.Auto;
+        }
+
+        bool skipMpvCall;
+        bool rendererChangedBefore;
+        lock (_renderGate)
+        {
+            rendererChangedBefore = renderer != _rendererKind;
+            _rendererKind = renderer;
+            _requestedToneMapping = normalized;
+            _pendingToneMapping = null;
+            skipMpvCall = !_toneMappingApplyFailed
+                          && !string.IsNullOrEmpty(_appliedToneMappingCurve)
+                          && string.Equals(resolution.TargetCurve, _appliedToneMappingCurve, StringComparison.Ordinal);
+            if (skipMpvCall)
+            {
+                _effectiveToneMapping = resolution.EffectiveMode;
+                _toneMappingFallbackReason = resolution.FallbackReason;
+            }
+        }
+
+        if (skipMpvCall)
+        {
+            NotifyRenderStateIfChanged(rendererChangedBefore, contentChanged: false);
+            return resolution.EffectiveMode;
+        }
+
+        var (appliedHandle, rc, readback) = WithMpvHandle(
+            (false, -1, (string?)null),
+            h =>
+            {
+                var setRc = MpvNative.mpv_set_property_string(h, "tone-mapping", resolution.TargetCurve);
+                var rb = MpvNative.GetPropertyAndFree(h, "tone-mapping");
+                if (setRc < 0 || !HdrToneMappingPolicy.MatchesReadback(rb, resolution.TargetCurve))
+                {
+                    _ = MpvNative.mpv_set_property_string(h, "tone-mapping", HdrToneMappingPolicy.CurveAuto);
+                }
+
+                return (true, setRc, rb);
+            });
+
+        if (!appliedHandle)
+        {
+            lock (_renderGate)
+            {
+                _pendingToneMapping = normalized;
+            }
+
+            return normalized;
+        }
+
+        var matched = HdrToneMappingPolicy.MatchesReadback(readback, resolution.TargetCurve);
+        _logger.Log(
+            "info",
+            "tone_mapping_readback",
+            $"mode={normalized} renderer={renderer} target={resolution.TargetCurve} rc={rc} matched={(matched ? "yes" : "no")} stage={stage}");
+
+        if (rc < 0 || !matched)
+        {
+            lock (_renderGate)
+            {
+                _effectiveToneMapping = ToneMappingMode.Auto;
+                _appliedToneMappingCurve = HdrToneMappingPolicy.CurveAuto;
+                _toneMappingFallbackReason = ToneMappingFallbackReason.SetRejected;
+                _toneMappingApplyFailed = true;
+            }
+
+            _logger.Log("warn", "tone_mapping_fallback", $"mode={normalized} rc={rc} stage={stage}");
+            RaiseRender(o => o.OnToneMappingFallback(normalized, ToneMappingMode.Auto, ToneMappingFallbackReason.SetRejected));
+            NotifyRenderStateIfChanged(rendererChangedBefore, contentChanged: false);
+            return ToneMappingMode.Auto;
+        }
+
+        lock (_renderGate)
+        {
+            _effectiveToneMapping = resolution.EffectiveMode;
+            _appliedToneMappingCurve = resolution.TargetCurve;
+            _toneMappingFallbackReason = resolution.FallbackReason;
+            _toneMappingApplyFailed = false;
+        }
+
+        _logger.Log("info", "tone_mapping_applied", $"mode={resolution.EffectiveMode} curve={resolution.TargetCurve}");
+        if (resolution.FallbackReason == ToneMappingFallbackReason.RendererUnsupportedCurve)
+        {
+            RaiseRender(o => o.OnToneMappingFallback(normalized, resolution.EffectiveMode, resolution.FallbackReason));
+        }
+
+        NotifyRenderStateIfChanged(rendererChangedBefore, contentChanged: false);
+        return resolution.EffectiveMode;
+    }
+
+    private void NotifyRenderStateIfChanged(bool rendererChanged, bool contentChanged)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var playbackState = GetState();
+        VideoRenderChange? change = null;
+        lock (_renderGate)
+        {
+            var current = BuildVideoRenderStateLocked(playbackState);
+            if (!Equals(current, _lastNotifiedRenderState))
+            {
+                _lastNotifiedRenderState = current;
+                change = new VideoRenderChange(current, rendererChanged, contentChanged);
+            }
+        }
+
+        if (change is not null)
+        {
+            RaiseRender(o => o.OnVideoRenderChanged(change));
+        }
+    }
+
+    private void RaiseRender(Action<IVideoRenderObserver> call)
+    {
+        var observer = _renderObserver;
+        if (observer is null)
+        {
+            return;
+        }
+
+        try
+        {
+            call(observer);
+        }
+        catch (Exception ex)
+        {
+            _logger.Log("warn", "render_observer_exception", $"{ex.GetType().Name}");
         }
     }
 

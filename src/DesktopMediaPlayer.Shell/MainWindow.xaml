@@ -104,6 +104,25 @@
             <Button Content="✕" Width="28" Height="28" HorizontalAlignment="Right"
                     Click="CloseInfo_Click" Background="Transparent" BorderThickness="0" Foreground="#CCC"/>
           </DockPanel>
+          <Border x:Name="RenderSection" DockPanel.Dock="Top" Margin="0,0,0,8"
+                  BorderBrush="{DynamicResource Lumen.Border.SubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8">
+            <StackPanel>
+              <TextBlock x:Name="RenderSectionTitleText" Text="렌더링" FontWeight="SemiBold" Margin="0,0,0,4"/>
+              <TextBlock x:Name="RenderRendererText"   Text="렌더러: 확인 중" FontSize="{DynamicResource Lumen.Type.Caption}"/>
+              <TextBlock x:Name="RenderContentText"    Text="콘텐츠: 확인 중" FontSize="{DynamicResource Lumen.Type.Caption}"/>
+              <TextBlock x:Name="RenderDisplayText"    Text="출력: 확인 중"   FontSize="{DynamicResource Lumen.Type.Caption}"/>
+              <TextBlock x:Name="RenderProcessingText" Text="톤매핑: 확인 중" FontSize="{DynamicResource Lumen.Type.Caption}"/>
+              <StackPanel x:Name="RenderToneMapOptions" Margin="0,6,0,0">
+                <RadioButton x:Name="RenderToneMapAutoOption"     GroupName="RenderToneMapping" Content="자동"     Height="32" AutomationProperties.Name="HDR 톤매핑: 자동"     Checked="RenderToneMapOption_Checked"/>
+                <RadioButton x:Name="RenderToneMapBt2390Option"   GroupName="RenderToneMapping" Content="BT.2390"  Height="32" AutomationProperties.Name="HDR 톤매핑: BT.2390"  Checked="RenderToneMapOption_Checked"/>
+                <RadioButton x:Name="RenderToneMapSplineOption"   GroupName="RenderToneMapping" Content="스플라인" Height="32" AutomationProperties.Name="HDR 톤매핑: 스플라인" Checked="RenderToneMapOption_Checked"/>
+                <RadioButton x:Name="RenderToneMapReinhardOption" GroupName="RenderToneMapping" Content="라인하르트" Height="32" AutomationProperties.Name="HDR 톤매핑: 라인하르트" Checked="RenderToneMapOption_Checked"/>
+                <RadioButton x:Name="RenderToneMapClipOption"     GroupName="RenderToneMapping" Content="클리핑"   Height="32" AutomationProperties.Name="HDR 톤매핑: 클리핑"   Checked="RenderToneMapOption_Checked"/>
+              </StackPanel>
+              <TextBlock x:Name="RenderReasonText" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                         FontSize="{DynamicResource Lumen.Type.Caption}" Foreground="{DynamicResource Lumen.Text.TertiaryBrush}"/>
+            </StackPanel>
+          </Border>
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <TextBlock x:Name="MediaInfoText" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"/>
           </ScrollViewer>

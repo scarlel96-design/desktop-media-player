@@ -183,3 +183,67 @@ internal sealed class FakeAudioPlaybackEngine : IPlaybackEngine, IAudioControl
     public double GetBufferedEndSeconds() => _inner.GetBufferedEndSeconds();
     public void Dispose() => _inner.Dispose();
 }
+
+internal sealed class FakeVideoRenderPlaybackEngine : IPlaybackEngine, IVideoRenderControl
+{
+    private readonly FakePlaybackEngine _inner = new();
+    private ToneMappingMode _requested = ToneMappingMode.Auto;
+    private ToneMappingMode _effective = ToneMappingMode.Auto;
+
+    public Func<ToneMappingMode, ToneMappingMode>? OnSetToneMapping { get; set; }
+    public string EffectiveCurve { get; set; } = "auto";
+    public RendererKind Renderer { get; set; } = RendererKind.GpuNext;
+    public HdrTransferKind Content { get; set; } = HdrTransferKind.Pq;
+    public OutputTransferKind Output { get; set; } = OutputTransferKind.Sdr;
+    public bool SourceIsBt2020 { get; set; }
+    public bool HardwareDecoded { get; set; } = true;
+    public ToneMappingFallbackReason FallbackReason { get; set; } = ToneMappingFallbackReason.None;
+    public bool ApplyFailed { get; set; }
+    public bool HasVideo { get; set; } = true;
+    public List<ToneMappingMode> ToneMappingCalls { get; } = new();
+
+    public ToneMappingMode SetToneMapping(ToneMappingMode mode)
+    {
+        ToneMappingCalls.Add(mode);
+        _requested = mode;
+        _effective = OnSetToneMapping is not null ? OnSetToneMapping(mode) : mode;
+        return _effective;
+    }
+
+    public VideoRenderState GetVideoRenderState() => new(
+        _requested,
+        _effective,
+        EffectiveCurve,
+        Renderer,
+        Content,
+        Output,
+        SourceIsBt2020,
+        HardwareDecoded,
+        FallbackReason,
+        ApplyFailed,
+        HasVideo,
+        _inner.GetState());
+
+    public void Open(string path) => _inner.Open(path);
+    public void Play() => _inner.Play();
+    public void Pause() => _inner.Pause();
+    public void Stop() => _inner.Stop();
+    public void Close() => _inner.Close();
+    public void Seek(double positionSeconds) => _inner.Seek(positionSeconds);
+    public void SeekRelative(double deltaSeconds, SeekPrecision precision = SeekPrecision.Keyframe) => _inner.SeekRelative(deltaSeconds, precision);
+    public void FrameStep(int frames) => _inner.FrameStep(frames);
+    public void SetVolume(int volume0To100) => _inner.SetVolume(volume0To100);
+    public void SetMute(bool mute) => _inner.SetMute(mute);
+    public bool GetMute() => _inner.GetMute();
+    public PlaybackState GetState() => _inner.GetState();
+    public double GetPosition() => _inner.GetPosition();
+    public double GetDuration() => _inner.GetDuration();
+    public IReadOnlyList<MediaTrackInfo> ListTracks() => _inner.ListTracks();
+    public void SelectTrack(MediaTrackKind kind, int id) => _inner.SelectTrack(kind, id);
+    public void LoadExternalSubtitle(string path) => _inner.LoadExternalSubtitle(path);
+    public void SetSubtitleOffset(double seconds) => _inner.SetSubtitleOffset(seconds);
+    public void Screenshot(string path) => _inner.Screenshot(path);
+    public MediaInfoBasics GetMediaInfo() => _inner.GetMediaInfo();
+    public double GetBufferedEndSeconds() => _inner.GetBufferedEndSeconds();
+    public void Dispose() => _inner.Dispose();
+}
