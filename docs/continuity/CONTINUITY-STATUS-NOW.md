@@ -235,3 +235,22 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
 - **D3 정정 (`ec3c7d4b` 표현 정정, 검수에 따름):** 이력 재작성 SHA 대응표(`/workspace/evidence/history-rewrite/COMMIT_MAP_OLD_NEW_exec_20261217.txt`, SHA-256 `c81b6f62716c042419104576b428cdb209627c024be655ceafe624fc6fe20dcf`) 파일 또는 그 SHA-256 자체가 Issue #5 공지 `8018235052` 본문에 게시된 것이 아니라, 해당 공지 본문에는 "전체 대응표는 총괄이 보관하며 필요하면 요청"으로 기재되어 있음. 기존 `ec3c7d4b`의 "Issue #5 공지 8018235052 게시" 표현을 이에 맞게 정정함.
 - **D4 보완 (`d3c082d2` §2 보완, 검수에 따름):** P1 검수 잔여 조건 2의 미판정 항목 중 `H1=NOT_JUDGED`, `H3=NOT_JUDGED`를 추가 병기함(`KP=INCONCLUSIVE`는 §1 기기록, `H2=NOT_TESTED(XADAPTER, B4)`는 §2 기기록). `P1-F1` 교정(`P1-RUN-REPORT.md` L13 `hp[0]` -> `10de`)의 근거는 `gpu_probe` 기준임을 명시함.
 - 이 정정 커밋은 로컬 전용. 검수 봇 재검수(`6b900277..HEAD`, 3커밋) PASS 후 단일 explicit refspec 1회 일반 push 예정.
+
+## P0 안정화 (`9b6ca47b..255d8aa8`) Gate PASS 공식 기록 (2026-12-24 15:35 KST 기록, 비서)
+- 지시 및 Gate 결정(총괄에 따름): 2026-12-24 15:34 KST, P0 안정화 Atomic A1~A5 및 검수 보완(`P0-F1~F5`)에 대해 빌드·단위테스트·독립 검수·Windows `--data-dir` 실기 전항목 충족으로 Gate PASS 확정.
+- 대상 브랜치·커밋(로컬, 미push, 총괄 및 검수 보고서에 따름):
+  - 저장소·브랜치: `/workspace/p0-stabilization`, `fix/p0-stabilization-20261224`
+  - 범위: `9b6ca47bbc4ec4032c85eec53419f7b4b85940fa..255d8aa8baa4356d24214815d28e93aad3005825` (2커밋: `27727ef394b7c2ab1ffa3f3060bc161dec93d4ac` Atomic A1~A5 -> `255d8aa8baa4356d24214815d28e93aad3005825` append-only `P0-F1~F5` 해소, `16 files +1347/-103`, `27727ef..255d8aa` `5 files +244/-40`, 작성자·커미터 허용 noreply).
+- 독립 재검수 증거(비서 SHA 검증 완료):
+  - 보고서: `/workspace/evidence/criteria/P0_STAB_20261224_review_255d8aa.txt`, SHA-256 `86aeea5846d38c4e51e18d7e966765c73d3c1993cbe89001fb42b0fa183f4c0f` (비서 검증 일치).
+  - 체크섬: `/workspace/evidence/criteria/P0_STAB_20261224_review_255d8aa.SHA256SUMS`, SHA-256 `d22acda9d084092c1183e864f91a7de2c62f0e597caa5feedd5b5178c589f616` (`sha256sum -c` exit 0).
+  - 검수 판정(보고서 원문에 따름): 종합 **CONDITIONAL PASS** — 코드·보안·설계·Linux 독립 빌드/테스트 기준 PASS(A1~A5 전부 PASS, `P0-F1~P0-F5` 전부 해소, 신규 Finding 0건). 검수 시점 조건부 잔여 범위는 박스 전용 검수로 인한 Windows Release/DIAG 빌드·WPF·서브PC 실기 `NOT TESTED` 및 CI 워크플로우 `NOT RUN`이며, Windows 범위는 아래 별도 빌드·실기 증거로 충족됨(CI 워크플로우는 `NOT RUN` 유지).
+- Windows 빌드·단위테스트 증거(비서 SHA 검증 완료):
+  - 체크섬: `/workspace/evidence/p0-stab-255d8aa-build-20261224/SHA256SUMS.txt`, SHA-256 `0db2f2e3c35c9a73eb1dd1370848b5995093c7edf70b83bcbc39b77954955c4a` (9/9 OK, `sha256sum -c` exit 0).
+  - 결과(총괄 및 `BUILD_AND_HASHES.txt`에 따름): Release/x64 경고 0 / 오류 0 / 단위 테스트 `162/162` PASS, `DMP_DIAG` 경고 0 / 오류 0 / 단위 테스트 `218/218` PASS, `DesktopMediaPlayer.Shell.dll` SHA-256 `d33f6bc7cee045f2185c34c0fda6bb868615411dd4e04e73240c646eb02d5b8a`, 승인 LGPL DLL `19/19` 일치.
+- Windows `--data-dir` 실기 검증 증거(비서 SHA 검증 완료):
+  - 체크섬: `/workspace/evidence/p0-stab-255d8aa-qa-20261224/raw/SHA256SUMS.txt`, SHA-256 `d42c6b5e573c3f0108f3c961d4c6fa9d8869395205a7ac8858e38265a3ebf73f` (106/106 OK, `sha256sum -c` exit 0).
+  - 압축파일: `/workspace/evidence/p0-stab-255d8aa-qa-20261224/evidence_p0_stab_255d8aa_qa.zip`, SHA-256 `246f6aee48ccee19d6d61d1de0c4aae3e638f518e3d77a08011bfd0e0f4ed2c6`.
+  - 결과(총괄 및 `P0_STAB_255D8AA_QA_REPORT.txt`에 따름): 제품 FAIL 0건, 스모크 A·스모크 B·A1-1·A4·A5-1·A5-2a(UNC)·A5-2b(ADS) 전항목 PASS, 실제 `%LOCALAPPDATA%` 0변경.
+  - 하네스 참고 병기(`P0_STAB_255D8AA_QA_REPORT.txt`에 따름): 스모크 A 직후 하네스 스크립트 `Compare-Real` 배열 반환 오탐(`harness_false_positive_note.txt`)으로 1회 중단되었으나, 전후 스냅샷 바이트 동일 및 `Compare-Object` 0건 확인 후 계속 진행함(실제 데이터 변경 아님).
+- 이 기록 커밋은 로컬 전용(push 금지). 검수 봇 push 전 검수 상정 전 총괄에 커밋 SHA 회신 대기.
