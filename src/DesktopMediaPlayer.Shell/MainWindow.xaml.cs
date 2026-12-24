@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DesktopMediaPlayer.Contracts;
+using SeekOrigin = DesktopMediaPlayer.Contracts.SeekOrigin;
 using DesktopMediaPlayer.Playback;
 using Microsoft.Win32;
 
@@ -20,6 +21,8 @@ public partial class MainWindow : Window, IPlaybackObserver
 {
     private readonly DispatcherTimer _positionTimer;
     private readonly DispatcherTimer _autoHideTimer;
+    private readonly DispatcherTimer _scrubPreviewTimer;
+    private readonly ScrubCoalescer _scrubCoalescer = new(ScrubCoalescer.DefaultThrottleTicks);
     private PlaybackFacade? _facade;
     private IPlaylistService? _playlist;
     private IResumeStore? _resume;
@@ -37,6 +40,7 @@ public partial class MainWindow : Window, IPlaybackObserver
     private AppThemeMode _theme = LoadInitialTheme();
     private string? _currentPath;
     private double? _pendingResumeSeconds;
+    private SeekOrigin _pendingResumeOrigin = SeekOrigin.Resume;
     private DateTime _lastHoverUtc = DateTime.MinValue;
     private static readonly TimeSpan HoverThrottle = TimeSpan.FromMilliseconds(100);
     private double _subtitleOffsetSeconds;
@@ -69,6 +73,12 @@ public partial class MainWindow : Window, IPlaybackObserver
         };
         _autoHideTimer.Tick += (_, _) => TryAutoHideChrome();
 
+        _scrubPreviewTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(25)
+        };
+        _scrubPreviewTimer.Tick += ScrubPreviewTimer_Tick;
+
         Loaded += OnLoaded;
         SizeChanged += (_, _) =>
         {
@@ -97,6 +107,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         // register with handledEventsToo=true (LostMouseCapture stays in XAML; no racing Up lambda).
         SeekSlider.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(SeekSlider_DragStarted), true);
         SeekSlider.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(SeekSlider_Committed), true);
+        SeekSlider.ValueChanged += SeekSlider_ValueChanged;
         // S96 Soft: same handledEventsToo registration for the volume bar (IsMoveToPoint handles the Down before the thumb can capture).
         VolumeSlider.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(VolumeSlider_DragStarted), true);
         ApplyTheme(_theme);
@@ -404,10 +415,11 @@ public partial class MainWindow : Window, IPlaybackObserver
         TryAttachRenderHost();
         PersistResume();
 
+        CancelScrub();
         var first = paths[0];
         _currentPath = first;
         _subtitleOffsetSeconds = 0;
-        ArmPendingResume(_currentPath);
+        ArmPendingResume(_currentPath, SeekOrigin.Resume);
 
         if (_playlist is not null)
         {
@@ -418,7 +430,7 @@ public partial class MainWindow : Window, IPlaybackObserver
             }
 
             _playlist.PlayAt(startIndex);
-            SyncCurrentPathFromPlaylist();
+            SyncCurrentPathFromPlaylist(SeekOrigin.Resume);
         }
         else
         {
@@ -466,7 +478,10 @@ public partial class MainWindow : Window, IPlaybackObserver
 
         // S75 Soft: Play at EOF (within 0.25s of end) restarts from 0 (keep-open pause release hypothesis).
         var duration = _facade.GetDuration();
-        if (duration > 0 && _facade.GetPosition() >= duration - 0.25) { _facade.Seek(0); }
+        if (duration > 0 && _facade.GetPosition() >= duration - 0.25)
+        {
+            _facade.Seek(0, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.EofRestart, Stopwatch.GetTimestamp()));
+        }
 
         _facade.Play();
         _positionTimer.Start();
@@ -491,6 +506,7 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void Stop_Click(object sender, RoutedEventArgs e)
     {
+        CancelScrub();
         PersistResume();
         _facade?.Stop();
         UpdateTimeLabels(0, _durationSeconds);
@@ -531,16 +547,17 @@ public partial class MainWindow : Window, IPlaybackObserver
         ArmAutoHide();
     }
 
-    private void SyncCurrentPathFromPlaylist()
+    private void SyncCurrentPathFromPlaylist(SeekOrigin resumeOrigin = SeekOrigin.Switch)
     {
         if (_playlist is null || _playlist.CurrentIndex < 0 || _playlist.CurrentIndex >= _playlist.Items.Count)
         {
             return;
         }
 
+        CancelScrub();
         _currentPath = _playlist.Items[_playlist.CurrentIndex];
         _subtitleOffsetSeconds = 0;
-        ArmPendingResume(_currentPath);
+        ArmPendingResume(_currentPath, resumeOrigin);
     }
 
     private void RefreshTransportEnabled()
@@ -1161,7 +1178,10 @@ public partial class MainWindow : Window, IPlaybackObserver
     // so ApplyTimeline/OnPositionChanged cannot overwrite the thumb mid-drag.
     private void SeekSlider_DragStarted(object sender, MouseButtonEventArgs e)
     {
+        var inputTs = Stopwatch.GetTimestamp();
         _seekDragging = true;
+        _scrubCoalescer.OnPress(SeekSlider.Value, inputTs);
+        _scrubPreviewTimer.Start();
         // S71 Soft: Slider already jumped to the clicked point and handled the Down; after layout puts the thumb there,
         // hand the Down to the thumb so holding and moving drags it (release still commits once via SeekSlider_Committed).
         if (e.Handled && SeekSlider.Template.FindName("PART_Track", SeekSlider) is System.Windows.Controls.Primitives.Track { Thumb: { } thumb })
@@ -1169,6 +1189,52 @@ public partial class MainWindow : Window, IPlaybackObserver
             SeekSlider.UpdateLayout();
             thumb.RaiseEvent(new MouseButtonEventArgs(e.MouseDevice, e.Timestamp, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = thumb });
         }
+    }
+
+    private void SeekSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_seekDragging || _facade is null)
+        {
+            return;
+        }
+
+        var decision = _scrubCoalescer.OnMove(e.NewValue, Stopwatch.GetTimestamp());
+        if (decision.Kind == ScrubActionKind.IssuePreview)
+        {
+            IssuePreviewSeek(decision);
+        }
+    }
+
+    private void ScrubPreviewTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_seekDragging || _facade is null)
+        {
+            _scrubPreviewTimer.Stop();
+            return;
+        }
+
+        var decision = _scrubCoalescer.OnTick(Stopwatch.GetTimestamp());
+        if (decision.Kind == ScrubActionKind.IssuePreview)
+        {
+            IssuePreviewSeek(decision);
+        }
+    }
+
+    private void IssuePreviewSeek(ScrubDecision decision)
+    {
+        if (_facade is null)
+        {
+            return;
+        }
+
+        var tag = new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserDrag, decision.InputTimestamp, decision.CoalescedCount);
+        _facade.SeekPreview(decision.TargetSeconds, tag);
+    }
+
+    private void CancelScrub()
+    {
+        _scrubPreviewTimer.Stop();
+        _scrubCoalescer.Cancel();
     }
 
     private void VolumeSlider_DragStarted(object sender, MouseButtonEventArgs e)
@@ -1198,7 +1264,13 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        CommitSeek();
+        _scrubPreviewTimer.Stop();
+        var decision = _scrubCoalescer.OnRelease(SeekSlider.Value, Stopwatch.GetTimestamp());
+        if (decision.Kind == ScrubActionKind.IssueFinal)
+        {
+            CommitSeek(decision);
+        }
+
         _seekDragging = false;
     }
 
@@ -1281,9 +1353,14 @@ public partial class MainWindow : Window, IPlaybackObserver
         SubtitleOsdText.Opacity = Math.Clamp(1.0 - fade, 0, 1);
     }
 
-    private void CommitSeek()
+    private void CommitSeek(ScrubDecision decision)
     {
-        _facade?.Seek(SeekSlider.Value);
+        if (_facade is not null)
+        {
+            var tag = new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserClick, decision.InputTimestamp, decision.CoalescedCount);
+            _facade.Seek(decision.TargetSeconds, tag);
+        }
+
         PersistResume();
     }
 
@@ -1295,6 +1372,8 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        var inputTs = Stopwatch.GetTimestamp();
+        CancelScrub();
         var position = _facade.GetPosition();
         var duration = _facade.GetDuration();
         var target = position + deltaSeconds;
@@ -1307,7 +1386,7 @@ public partial class MainWindow : Window, IPlaybackObserver
             target = Math.Max(0, target);
         }
 
-        _facade.SeekRelative(target - position, SeekPrecision.Keyframe);
+        _facade.SeekRelative(target - position, SeekPrecision.Keyframe, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserKey, inputTs));
         ShowSeekOsd(target, duration);
     }
 
@@ -1374,7 +1453,9 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        _facade.Seek(0);
+        var inputTs = Stopwatch.GetTimestamp();
+        CancelScrub();
+        _facade.Seek(0, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserKey, inputTs));
         ShowSeekOsd(0, _facade.GetDuration());
     }
 
@@ -1386,13 +1467,15 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        var inputTs = Stopwatch.GetTimestamp();
+        CancelScrub();
         var duration = _facade.GetDuration();
         if (duration <= 0)
         {
             return;
         }
 
-        _facade.Seek(duration);
+        _facade.Seek(duration, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserKey, inputTs));
         ShowSeekOsd(duration, duration);
     }
 
@@ -1404,6 +1487,8 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        var inputTs = Stopwatch.GetTimestamp();
+        CancelScrub();
         var duration = _facade.GetDuration();
         if (duration <= 0)
         {
@@ -1412,7 +1497,7 @@ public partial class MainWindow : Window, IPlaybackObserver
 
         var n = Math.Clamp(tenth, 0, 9);
         var target = duration * n / 10.0;
-        _facade.Seek(target);
+        _facade.Seek(target, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserKey, inputTs));
         ShowSeekOsd(target, duration);
     }
 
@@ -2422,9 +2507,10 @@ public partial class MainWindow : Window, IPlaybackObserver
     }
 
     /// <summary>S8 Soft: queue resume position; seek only after first frame (opening race).</summary>
-    private void ArmPendingResume(string path)
+    private void ArmPendingResume(string path, SeekOrigin origin = SeekOrigin.Resume)
     {
         _pendingResumeSeconds = null;
+        _pendingResumeOrigin = origin;
         if (_resume is null || string.IsNullOrWhiteSpace(path) || !_resume.TryLoad(path, out var pos) || pos < 1)
         {
             return;
@@ -2440,8 +2526,9 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        var origin = _pendingResumeOrigin;
         _pendingResumeSeconds = null;
-        _facade.Seek(pos);
+        _facade.Seek(pos, new SeekTag(_facade.NextSeekSeq(), origin, 0));
         StatusText.Text = $"Resumed at {FormatTime(pos, true)}";
     }
 
@@ -2680,6 +2767,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         PersistTopmostPrefs();
         PersistPlaylistPrefs();
         PersistResume();
+        CancelScrub();
         _positionTimer.Stop();
         _autoHideTimer.Stop();
         _osdFadeTimer.Stop();

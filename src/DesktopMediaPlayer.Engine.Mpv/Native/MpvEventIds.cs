@@ -15,6 +15,7 @@ internal static class MpvEventIds
     public const int FileLoaded = 8;
     public const int Idle = 11;
     public const int VideoReconfig = 17;
+    public const int Seek = 20;
     public const int PlaybackRestart = 21;
     public const int PropertyChange = 22;
 }

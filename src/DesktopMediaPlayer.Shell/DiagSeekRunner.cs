@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Threading;
 using DesktopMediaPlayer.Contracts;
+using SeekOrigin = DesktopMediaPlayer.Contracts.SeekOrigin;
 using DesktopMediaPlayer.Playback;
 using DesktopMediaPlayer.Platform;
 
@@ -71,10 +72,10 @@ internal sealed class DiagSeekRunner
             switch (step.Cmd)
             {
                 case DiagSeekScript.Command.Abs:
-                    _facade.Seek(step.Value);
+                    _facade.Seek(step.Value, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.Diag, Stopwatch.GetTimestamp()));
                     break;
                 case DiagSeekScript.Command.Rel:
-                    _facade.SeekRelative(step.Value, SeekPrecision.Keyframe);
+                    _facade.SeekRelative(step.Value, SeekPrecision.Keyframe, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.Diag, Stopwatch.GetTimestamp()));
                     break;
                 case DiagSeekScript.Command.Pause:
                     _facade.Pause();

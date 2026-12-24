@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using DesktopMediaPlayer.Contracts;
+using SeekOrigin = DesktopMediaPlayer.Contracts.SeekOrigin;
 using DesktopMediaPlayer.Engine.Mpv.Native;
 using DesktopMediaPlayer.Platform;
 
@@ -10,7 +11,7 @@ namespace DesktopMediaPlayer.Engine.Mpv;
 /// <summary>
 /// libmpv engine host. UI thread posts commands; a dedicated engine thread owns the mpv handle.
 /// </summary>
-public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
+public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe, ISeekTelemetry
 {
     private readonly SpikeLogger _logger;
     private readonly ConcurrentQueue<Action> _queue = new();
@@ -73,6 +74,8 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     private bool _firstFrameRaised;
     private long _seekRequestTs; // RV-01 Soft: Stopwatch ticks of pending seek request; 0 = none.
     private int _seekCount; // K1: seek commands issued within the open _seekRequestTs measurement.
+    private long _engineSeekSeq;
+    private readonly SeekTraceTracker _seekTrace = new();
     private volatile bool _disposed;
     private int _disposeFlag; // S105: atomic Dispose entry guard
     private string? _pendingOpen;
@@ -217,6 +220,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         _transition.OnOpenRequested();
         CancelVoTimer();
         _seekRequestTs = 0;
+        CancelActiveSeekTrace();
         ResetDropBaselines();
         SetState(PlaybackState.Opening);
         _logger.Open(path);
@@ -246,6 +250,8 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     public void Close() => Post(() =>
     {
         _pendingOpen = null;
+        _seekRequestTs = 0;
+        CancelActiveSeekTrace();
         _transition.OnStopRequested();
         CancelVoTimer();
         var rc = 0;
@@ -297,6 +303,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     public void Stop() => Post(() =>
     {
         _seekRequestTs = 0;
+        CancelActiveSeekTrace();
         _transition.OnStopRequested();
         CancelVoTimer();
         if (!HasMpvHandle)
@@ -313,34 +320,81 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
     });
 
-    public void Seek(double seconds) => Post(() =>
+    public long NextSeekSeq() => Interlocked.Increment(ref _engineSeekSeq);
+
+    public void Seek(double seconds) =>
+        SeekInternal(seconds, SeekTraceMode.Default, new SeekTag(0, SeekOrigin.Unknown, 0));
+
+    public void Seek(double seconds, SeekTag tag) =>
+        SeekInternal(seconds, SeekTraceMode.Default, tag);
+
+    public void SeekPreview(double seconds, SeekTag tag) =>
+        SeekInternal(seconds, SeekTraceMode.Keyframes, tag);
+
+    public void SeekRelative(double deltaSeconds, SeekPrecision precision) =>
+        SeekRelativeInternal(deltaSeconds, precision, new SeekTag(0, SeekOrigin.Unknown, 0));
+
+    public void SeekRelative(double deltaSeconds, SeekPrecision precision, SeekTag tag) =>
+        SeekRelativeInternal(deltaSeconds, precision, tag);
+
+    private void SeekInternal(double seconds, SeekTraceMode mode, SeekTag tag) => Post(() =>
     {
+        var seq = tag.Seq > 0 ? tag.Seq : NextSeekSeq();
+        var inputTs = tag.InputTimestamp > 0 ? tag.InputTimestamp : (long?)null;
         if (!HasMpvHandle)
         {
+            RecordSeekTrace(new SeekTraceRecord(
+                seq, tag.Origin, mode, SeekTraceCmd.Dropped, -1,
+                null, seconds, inputTs, System.Diagnostics.Stopwatch.GetTimestamp(),
+                null, null, System.Diagnostics.Stopwatch.Frequency, tag.Coalesced, null));
             return;
         }
 
-        var cmd = string.Create(CultureInfo.InvariantCulture, $"seek {seconds} absolute");
+        var from = ReadEngineTimePos();
+        var cmd = mode == SeekTraceMode.Keyframes
+            ? string.Create(CultureInfo.InvariantCulture, $"seek {seconds} absolute+keyframes")
+            : string.Create(CultureInfo.InvariantCulture, $"seek {seconds} absolute");
+        var tCmd = System.Diagnostics.Stopwatch.GetTimestamp();
         var rc = MpvNative.mpv_command_string(EngineMpvHandle, cmd);
         Check(rc, "seek");
-        if (rc >= 0 && (_state is PlaybackState.Playing or PlaybackState.Paused) && _seekRequestTs == 0)
-        {
-            _seekRequestTs = System.Diagnostics.Stopwatch.GetTimestamp();
-            _seekCount = 0;
-        }
-
-        _seekCount += rc >= 0 && _seekRequestTs != 0 ? 1 : 0;
+        UpdateLegacySeekLatency(rc);
+        RecordSeekTrace(new SeekTraceRecord(
+            seq, tag.Origin, mode, rc >= 0 ? SeekTraceCmd.Issued : SeekTraceCmd.Failed, rc,
+            from, seconds, inputTs, tCmd,
+            null, null, System.Diagnostics.Stopwatch.Frequency, tag.Coalesced, null));
     });
 
-    public void SeekRelative(double deltaSeconds, SeekPrecision precision) => Post(() =>
+    private void SeekRelativeInternal(double deltaSeconds, SeekPrecision precision, SeekTag tag) => Post(() =>
     {
+        var seq = tag.Seq > 0 ? tag.Seq : NextSeekSeq();
+        var inputTs = tag.InputTimestamp > 0 ? tag.InputTimestamp : (long?)null;
+        var mode = precision == SeekPrecision.Keyframe ? SeekTraceMode.Keyframes : SeekTraceMode.Exact;
         if (!HasMpvHandle)
         {
+            RecordSeekTrace(new SeekTraceRecord(
+                seq, tag.Origin, mode, SeekTraceCmd.Dropped, -1,
+                null, null, inputTs, System.Diagnostics.Stopwatch.GetTimestamp(),
+                null, null, System.Diagnostics.Stopwatch.Frequency, tag.Coalesced, null));
             return;
         }
 
-        var rc = MpvNative.mpv_command_string(EngineMpvHandle, string.Create(CultureInfo.InvariantCulture, $"seek {deltaSeconds} {(precision == SeekPrecision.Keyframe ? "relative+keyframes" : "relative+exact")}"));
+        var from = ReadEngineTimePos();
+        double? target = from.HasValue ? from.Value + deltaSeconds : null;
+        var cmd = string.Create(
+            CultureInfo.InvariantCulture,
+            $"seek {deltaSeconds} {(precision == SeekPrecision.Keyframe ? "relative+keyframes" : "relative+exact")}");
+        var tCmd = System.Diagnostics.Stopwatch.GetTimestamp();
+        var rc = MpvNative.mpv_command_string(EngineMpvHandle, cmd);
         Check(rc, "seek");
+        UpdateLegacySeekLatency(rc);
+        RecordSeekTrace(new SeekTraceRecord(
+            seq, tag.Origin, mode, rc >= 0 ? SeekTraceCmd.Issued : SeekTraceCmd.Failed, rc,
+            from, target, inputTs, tCmd,
+            null, null, System.Diagnostics.Stopwatch.Frequency, tag.Coalesced, null));
+    });
+
+    private void UpdateLegacySeekLatency(int rc)
+    {
         if (rc >= 0 && (_state is PlaybackState.Playing or PlaybackState.Paused) && _seekRequestTs == 0)
         {
             _seekRequestTs = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -348,7 +402,58 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
 
         _seekCount += rc >= 0 && _seekRequestTs != 0 ? 1 : 0;
-    });
+    }
+
+    private double? ReadEngineTimePos()
+    {
+        try
+        {
+            var raw = MpvNative.GetPropertyAndFree(EngineMpvHandle, "time-pos");
+            return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d)
+                ? d
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void RecordSeekTrace(SeekTraceRecord next)
+    {
+        try
+        {
+            var immediate = _seekTrace.BeginSeek(next, out var closedPrevious);
+            if (closedPrevious is { } prev)
+            {
+                _logger.Log("info", "seek_trace", SeekTraceFormatter.Format(prev));
+            }
+
+            if (immediate is { } imm)
+            {
+                _logger.Log("info", "seek_trace", SeekTraceFormatter.Format(imm));
+            }
+        }
+        catch
+        {
+            // Invariant 6: telemetry failure never affects playback.
+        }
+    }
+
+    private void CancelActiveSeekTrace()
+    {
+        try
+        {
+            if (_seekTrace.Cancel() is { } prev)
+            {
+                _logger.Log("info", "seek_trace", SeekTraceFormatter.Format(prev));
+            }
+        }
+        catch
+        {
+            // Invariant 6: telemetry failure never affects playback.
+        }
+    }
 
     public void SetVolume(int volume) => Post(() =>
     {
@@ -1021,8 +1126,13 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 LogUnhandledEvent(evt.event_id);
                 ApplyCscalePolicy(logDecision: true);
                 break;
+            case MpvEventIds.Seek:
+                LogUnhandledEvent(evt.event_id);
+                _seekTrace.OnSeekEvent(System.Diagnostics.Stopwatch.GetTimestamp());
+                break;
             case MpvEventIds.PlaybackRestart:
                 LogSeekLatency();
+                LogSeekTraceRestart();
                 if (_transition.OnPlaybackRestart())
                 {
                     MaybeFirstFrame();
@@ -1289,6 +1399,21 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         var slow = ms >= SeekSlowMs;
         var hwdec = MpvNative.GetPropertyAndFree(EngineMpvHandle, "hwdec-current") ?? "(unknown)";
         _logger.Log(slow ? "warn" : "info", "seek_latency", $"ms={ms} slow={slow} seeks={_seekCount} hwdec-current={hwdec}");
+    }
+
+    private void LogSeekTraceRestart()
+    {
+        try
+        {
+            if (_seekTrace.OnPlaybackRestart(System.Diagnostics.Stopwatch.GetTimestamp()) is { } done)
+            {
+                _logger.Log("info", "seek_trace", SeekTraceFormatter.Format(done));
+            }
+        }
+        catch
+        {
+            // Invariant 6: telemetry failure never affects playback.
+        }
     }
 
     /// <summary>Logs vo / gpu-context / hwdec-current / frame drops for Windows spike evidence.</summary>

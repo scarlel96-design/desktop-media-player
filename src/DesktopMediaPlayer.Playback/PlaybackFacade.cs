@@ -7,9 +7,10 @@ namespace DesktopMediaPlayer.Playback;
 /// Facade over an inner <see cref="IPlaybackEngine"/> with volume clamping,
 /// path validation, observer fan-out, and native health probe (KI-010).
 /// </summary>
-public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INativeRuntimeProbe
+public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INativeRuntimeProbe, ISeekTelemetry
 {
     private readonly IPlaybackEngine _inner;
+    private long _seekSeq;
     private INativeRuntimeProbe? _probe;
     private readonly object _observersGate = new();
     private readonly List<IPlaybackObserver> _observers = new();
@@ -127,9 +128,35 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
         _inner.Stop();
     }
 
+    public long NextSeekSeq() => Interlocked.Increment(ref _seekSeq);
+
     public void Seek(double seconds)
     {
         ThrowIfDisposed();
+        _inner.Seek(seconds);
+    }
+
+    public void Seek(double seconds, SeekTag tag)
+    {
+        ThrowIfDisposed();
+        if (_inner is ISeekTelemetry telemetry)
+        {
+            telemetry.Seek(seconds, EnsureSeq(tag));
+            return;
+        }
+
+        _inner.Seek(seconds);
+    }
+
+    public void SeekPreview(double seconds, SeekTag tag)
+    {
+        ThrowIfDisposed();
+        if (_inner is ISeekTelemetry telemetry)
+        {
+            telemetry.SeekPreview(seconds, EnsureSeq(tag));
+            return;
+        }
+
         _inner.Seek(seconds);
     }
 
@@ -138,6 +165,21 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
         ThrowIfDisposed();
         _inner.SeekRelative(deltaSeconds, precision);
     }
+
+    public void SeekRelative(double deltaSeconds, SeekPrecision precision, SeekTag tag)
+    {
+        ThrowIfDisposed();
+        if (_inner is ISeekTelemetry telemetry)
+        {
+            telemetry.SeekRelative(deltaSeconds, precision, EnsureSeq(tag));
+            return;
+        }
+
+        _inner.SeekRelative(deltaSeconds, precision);
+    }
+
+    private SeekTag EnsureSeq(SeekTag tag) =>
+        tag.Seq > 0 ? tag : tag with { Seq = NextSeekSeq() };
 
     public void SetVolume(int volume)
     {
