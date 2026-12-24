@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using DesktopMediaPlayer.Platform;
 
 namespace DesktopMediaPlayer.Shell;
 
@@ -14,7 +15,7 @@ internal static class LastOpenDirectoryPrefsStore
     {
         get
         {
-            var dir = DesktopMediaPlayer.Platform.AppDataPaths.Current.Settings;
+            var dir = AppDataPaths.Current.Settings;
             Directory.CreateDirectory(dir);
             return Path.Combine(dir, "last-open-directory-prefs.json");
         }
@@ -26,12 +27,22 @@ internal static class LastOpenDirectoryPrefsStore
         try
         {
             var path = FilePath;
-            if (!File.Exists(path))
+            if (!AtomicFileWriter.TryReadJson<PrefsDto>(path, JsonOptions, out var dto, out var quarantinedPath, out var error))
             {
+                if (error is not null)
+                {
+                    var suffix = quarantinedPath is not null
+                        ? $" (quarantined: {Path.GetFileName(quarantinedPath)})"
+                        : string.Empty;
+                    (System.Windows.Application.Current as App)?.Logger?.Log(
+                        "warn",
+                        "prefs_load_failed",
+                        $"LastOpenDirectoryPrefsStore: {error.GetType().Name}: {error.Message}{suffix}");
+                }
+
                 return false;
             }
 
-            var dto = JsonSerializer.Deserialize<PrefsDto>(File.ReadAllText(path), JsonOptions);
             if (dto is null || string.IsNullOrWhiteSpace(dto.Directory))
             {
                 return false;
@@ -57,7 +68,7 @@ internal static class LastOpenDirectoryPrefsStore
         try
         {
             var dto = new PrefsDto(directory);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(dto, JsonOptions));
+            AtomicFileWriter.WriteAllText(FilePath, JsonSerializer.Serialize(dto, JsonOptions));
         }
         catch (Exception ex)
         {

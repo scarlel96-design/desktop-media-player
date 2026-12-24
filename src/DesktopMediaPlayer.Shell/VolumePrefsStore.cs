@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using DesktopMediaPlayer.Platform;
 
 namespace DesktopMediaPlayer.Shell;
 
@@ -14,7 +15,7 @@ internal static class VolumePrefsStore
     {
         get
         {
-            var dir = DesktopMediaPlayer.Platform.AppDataPaths.Current.Settings;
+            var dir = AppDataPaths.Current.Settings;
             Directory.CreateDirectory(dir);
             return Path.Combine(dir, "volume-prefs.json");
         }
@@ -27,12 +28,22 @@ internal static class VolumePrefsStore
         try
         {
             var path = FilePath;
-            if (!File.Exists(path))
+            if (!AtomicFileWriter.TryReadJson<PrefsDto>(path, JsonOptions, out var dto, out var quarantinedPath, out var error))
             {
+                if (error is not null)
+                {
+                    var suffix = quarantinedPath is not null
+                        ? $" (quarantined: {Path.GetFileName(quarantinedPath)})"
+                        : string.Empty;
+                    (System.Windows.Application.Current as App)?.Logger?.Log(
+                        "warn",
+                        "prefs_load_failed",
+                        $"VolumePrefsStore: {error.GetType().Name}: {error.Message}{suffix}");
+                }
+
                 return false;
             }
 
-            var dto = JsonSerializer.Deserialize<PrefsDto>(File.ReadAllText(path), JsonOptions);
             if (dto is null)
             {
                 return false;
@@ -54,7 +65,7 @@ internal static class VolumePrefsStore
         try
         {
             var dto = new PrefsDto(Math.Clamp(volume, 0, 100), mute);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(dto, JsonOptions));
+            AtomicFileWriter.WriteAllText(FilePath, JsonSerializer.Serialize(dto, JsonOptions));
         }
         catch (Exception ex)
         {
