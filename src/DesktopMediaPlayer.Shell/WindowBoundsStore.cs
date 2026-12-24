@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using DesktopMediaPlayer.Platform;
 
 namespace DesktopMediaPlayer.Shell;
 
@@ -26,12 +27,22 @@ internal static class WindowBoundsStore
         try
         {
             var path = FilePath;
-            if (!File.Exists(path))
+            if (!AtomicFileWriter.TryReadJson<BoundsDto>(path, JsonOptions, out var dto, out var quarantinedPath, out var error))
             {
+                if (error is not null)
+                {
+                    var suffix = quarantinedPath is not null
+                        ? $" (quarantined: {Path.GetFileName(quarantinedPath)})"
+                        : string.Empty;
+                    (System.Windows.Application.Current as App)?.Logger?.Log(
+                        "warn",
+                        "prefs_load_failed",
+                        $"WindowBoundsStore: {error.GetType().Name}: {error.Message}{suffix}");
+                }
+
                 return;
             }
 
-            var dto = JsonSerializer.Deserialize<BoundsDto>(File.ReadAllText(path), JsonOptions);
             if (dto is null || dto.Width < window.MinWidth || dto.Height < window.MinHeight)
             {
                 return;
@@ -84,7 +95,7 @@ internal static class WindowBoundsStore
             ClampToVirtualScreen(ref left, ref top, width, height);
 
             var dto = new BoundsDto(left, top, width, height, window.WindowState.ToString());
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(dto, JsonOptions));
+            AtomicFileWriter.WriteAllText(FilePath, JsonSerializer.Serialize(dto, JsonOptions));
         }
         catch (Exception ex)
         {

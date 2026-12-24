@@ -2316,15 +2316,32 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        if (!PlaylistPrefsStore.TryLoad(out var paths, out _))
+        if (!PlaylistPrefsStore.TryLoad(out var paths, out var savedIndex))
         {
             return;
+        }
+
+        var existsCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        bool Keep(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            if (!existsCache.TryGetValue(path, out var exists))
+            {
+                exists = System.IO.File.Exists(path);
+                existsCache[path] = exists;
+            }
+
+            return exists;
         }
 
         _playlist.Clear();
         foreach (var path in paths)
         {
-            if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path))
+            if (!Keep(path))
             {
                 // Soft skip missing / blank paths — no auto Open/Play.
                 continue;
@@ -2333,7 +2350,9 @@ public partial class MainWindow : Window, IPlaybackObserver
             _playlist.Add(path);
         }
 
-        // Soft: restore list only (Architecture). Do not PlayAt/Open.
+        // A1: restore selection index only — never Open or auto-play.
+        var restoredIndex = PlaylistRestoreMap.MapIndex(paths, savedIndex, Keep);
+        _playlist.RestoreCurrent(restoredIndex);
         RefreshPlaylistUi();
         RefreshTransportEnabled();
     }

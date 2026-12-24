@@ -14,6 +14,8 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
     private readonly object _observersGate = new();
     private readonly List<IPlaybackObserver> _observers = new();
     private readonly object _positionGate = new();
+    private readonly object _positionDeliverGate = new();
+    private readonly Queue<(double Position, double Duration)> _positionDeliverQueue = new();
     private static readonly TimeSpan PositionThrottle = TimeSpan.FromMilliseconds(100);
     private readonly Timer _positionTimer;
     private DateTime _lastPositionFanOutUtc = DateTime.MinValue;
@@ -246,6 +248,7 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
     /// <summary>S13 Soft: fan-out ≤100ms; suppress identical (pos,dur); always deliver latest pending.</summary>
     public void OnPositionChanged(double positionSeconds, double durationSeconds)
     {
+        var shouldDrain = false;
         lock (_positionGate)
         {
             if (_disposed)
@@ -270,28 +273,31 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
             var elapsed = DateTime.UtcNow - _lastPositionFanOutUtc;
             if (elapsed >= PositionThrottle)
             {
-                EmitPendingPositionLocked();
-                return;
+                EnqueuePendingPositionLocked();
+                shouldDrain = true;
             }
-
-            if (_positionTimerArmed)
+            else if (!_positionTimerArmed)
             {
-                return;
-            }
+                var delay = PositionThrottle - elapsed;
+                if (delay < TimeSpan.Zero)
+                {
+                    delay = TimeSpan.Zero;
+                }
 
-            var delay = PositionThrottle - elapsed;
-            if (delay < TimeSpan.Zero)
-            {
-                delay = TimeSpan.Zero;
+                _positionTimerArmed = true;
+                _positionTimer.Change(delay, Timeout.InfiniteTimeSpan);
             }
+        }
 
-            _positionTimerArmed = true;
-            _positionTimer.Change(delay, Timeout.InfiniteTimeSpan);
+        if (shouldDrain)
+        {
+            DrainPositionDeliveries();
         }
     }
 
     private void PositionTimerCallback(object? state)
     {
+        var shouldDrain = false;
         lock (_positionGate)
         {
             _positionTimerArmed = false;
@@ -300,11 +306,17 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
                 return;
             }
 
-            EmitPendingPositionLocked();
+            EnqueuePendingPositionLocked();
+            shouldDrain = true;
+        }
+
+        if (shouldDrain)
+        {
+            DrainPositionDeliveries();
         }
     }
 
-    private void EmitPendingPositionLocked()
+    private void EnqueuePendingPositionLocked()
     {
         var pos = _pendingPosition;
         var dur = _pendingDuration;
@@ -312,9 +324,31 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
         _lastDeliveredPosition = pos;
         _lastDeliveredDuration = dur;
         _lastPositionFanOutUtc = DateTime.UtcNow;
-        // Fan-out outside nested observer risks: still under lock briefly — copy then release.
-        // Call FanOut while holding lock is OK (observers shouldn't re-enter position).
-        FanOut(o => o.OnPositionChanged(pos, dur));
+        _positionDeliverQueue.Enqueue((pos, dur));
+    }
+
+    private void DrainPositionDeliveries()
+    {
+        // A2: serialize observer fan-out outside _positionGate so no observer callback
+        // ever executes while holding _positionGate.
+        lock (_positionDeliverGate)
+        {
+            while (true)
+            {
+                (double Position, double Duration) next;
+                lock (_positionGate)
+                {
+                    if (_disposed || _positionDeliverQueue.Count == 0)
+                    {
+                        return;
+                    }
+
+                    next = _positionDeliverQueue.Dequeue();
+                }
+
+                FanOut(o => o.OnPositionChanged(next.Position, next.Duration));
+            }
+        }
     }
 
     private static bool NearlyEqual(double a, double b) =>
@@ -346,22 +380,49 @@ public sealed class PlaybackFacade : IPlaybackEngine, IPlaybackObserver, INative
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
+        var hasFinalPending = false;
+        double finalPos = 0;
+        double finalDur = 0;
 
         lock (_positionGate)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
             _positionTimerArmed = false;
             _positionTimer.Change(Timeout.Infinite, Timeout.Infinite);
             if (_positionPending)
             {
-                EmitPendingPositionLocked();
+                finalPos = _pendingPosition;
+                finalDur = _pendingDuration;
+                _positionPending = false;
+                _lastDeliveredPosition = finalPos;
+                _lastDeliveredDuration = finalDur;
+                _lastPositionFanOutUtc = DateTime.UtcNow;
+                hasFinalPending = true;
             }
 
+            _positionDeliverQueue.Clear();
             _positionTimer.Dispose();
+        }
+
+        if (hasFinalPending)
+        {
+            // A2: Dispose must not wait on _positionDeliverGate (prevents UI/timer deadlock).
+            if (Monitor.TryEnter(_positionDeliverGate))
+            {
+                try
+                {
+                    FanOut(o => o.OnPositionChanged(finalPos, finalDur));
+                }
+                finally
+                {
+                    Monitor.Exit(_positionDeliverGate);
+                }
+            }
         }
 
         _inner.Dispose();

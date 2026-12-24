@@ -3,10 +3,144 @@ using System.Runtime.InteropServices;
 
 namespace DesktopMediaPlayer.Engine.Mpv.Native;
 
+/// <summary>Sanitized libmpv candidate entry for safe loading and logging (A5).</summary>
+public readonly record struct MpvLibraryCandidate(string Path, string SanitizedLabel);
+
+/// <summary>
+/// A5: deterministic libmpv-2.dll search policy.
+/// - DMP_LIBMPV_PATH is allowed in Release for LGPL dynamic replacement, with strict validation
+///   (fully-qualified absolute path, no '..' traversal, '.dll' extension, existing file).
+/// - App-local candidates: baseDir/native/win-x64/libmpv-2.dll then baseDir/libmpv-2.dll.
+/// - Parent directory 8-level traversal is DMP_DIAG only.
+/// - Default PATH/CWD fallback ("libmpv-2.dll") is removed.
+/// </summary>
+public static class MpvLibraryLocator
+{
+    public const string EnvVarName = "DMP_LIBMPV_PATH";
+    public const string LibraryFileName = "libmpv-2.dll";
+    public const int DevParentSearchDepth = 8;
+
+    public static bool TryValidateEnvPath(
+        string? rawEnvPath,
+        Func<string, bool> fileExists,
+        out string? validatedPath,
+        out string? rejectionReason)
+    {
+        ArgumentNullException.ThrowIfNull(fileExists);
+        validatedPath = null;
+        rejectionReason = null;
+
+        if (string.IsNullOrWhiteSpace(rawEnvPath))
+        {
+            return false;
+        }
+
+        var trimmed = rawEnvPath.Trim();
+        if (HasRelativeTraversal(trimmed))
+        {
+            rejectionReason = "relative_traversal";
+            return false;
+        }
+
+        if (!Path.IsPathFullyQualified(trimmed))
+        {
+            rejectionReason = "not_fully_qualified";
+            return false;
+        }
+
+        if (!string.Equals(Path.GetExtension(trimmed), ".dll", StringComparison.OrdinalIgnoreCase))
+        {
+            rejectionReason = "not_dll_extension";
+            return false;
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(trimmed);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            rejectionReason = "invalid_path";
+            return false;
+        }
+
+        if (!fileExists(fullPath))
+        {
+            rejectionReason = "file_not_found";
+            return false;
+        }
+
+        validatedPath = fullPath;
+        return true;
+    }
+
+    public static IReadOnlyList<MpvLibraryCandidate> BuildCandidatePaths(
+        string? envPath,
+        string baseDir,
+        bool includeDevParentSearch,
+        Func<string, bool> fileExists)
+    {
+        ArgumentNullException.ThrowIfNull(fileExists);
+        var candidates = new List<MpvLibraryCandidate>();
+
+        if (TryValidateEnvPath(envPath, fileExists, out var validatedEnv, out _) && validatedEnv is not null)
+        {
+            candidates.Add(new MpvLibraryCandidate(
+                validatedEnv,
+                $"{EnvVarName}:{Path.GetFileName(validatedEnv)}"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(baseDir))
+        {
+            candidates.Add(new MpvLibraryCandidate(
+                Path.Combine(baseDir, "native", "win-x64", LibraryFileName),
+                $"app:native/win-x64/{LibraryFileName}"));
+            candidates.Add(new MpvLibraryCandidate(
+                Path.Combine(baseDir, LibraryFileName),
+                $"app:{LibraryFileName}"));
+
+            if (includeDevParentSearch)
+            {
+                var trimmedBase = Path.TrimEndingDirectorySeparator(baseDir);
+                var dir = Directory.GetParent(trimmedBase);
+                for (var i = 0; i < DevParentSearchDepth && dir is not null; i++, dir = dir.Parent)
+                {
+                    candidates.Add(new MpvLibraryCandidate(
+                        Path.Combine(dir.FullName, "native", "win-x64", LibraryFileName),
+                        $"diag-parent-{i + 1}:native/win-x64/{LibraryFileName}"));
+                }
+            }
+        }
+
+        return candidates;
+    }
+
+    private static bool HasRelativeTraversal(string path)
+    {
+        var segments = path.Split(new[] { '\\', '/' }, StringSplitOptions.None);
+        foreach (var segment in segments)
+        {
+            if (segment == "..")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
 /// <summary>libmpv client API P/Invoke (x64 cdecl).</summary>
 internal static partial class MpvNative
 {
     public const string DllName = "libmpv-2";
+
+#if DMP_DIAG
+    private const bool IncludeDevParentSearch = true;
+#else
+    private const bool IncludeDevParentSearch = false;
+#endif
 
     static MpvNative()
     {
@@ -15,52 +149,33 @@ internal static partial class MpvNative
 
     private static nint Resolve(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
     {
+        _ = assembly;
+        _ = searchPath;
         if (!libraryName.Equals(DllName, StringComparison.OrdinalIgnoreCase)
-            && !libraryName.Equals("libmpv-2.dll", StringComparison.OrdinalIgnoreCase))
+            && !libraryName.Equals(MpvLibraryLocator.LibraryFileName, StringComparison.OrdinalIgnoreCase))
         {
             return nint.Zero;
         }
 
         foreach (var candidate in EnumerateCandidates())
         {
-            if (File.Exists(candidate) && NativeLibrary.TryLoad(candidate, out var handle))
+            if (File.Exists(candidate.Path) && NativeLibrary.TryLoad(candidate.Path, out var handle))
             {
                 return handle;
             }
         }
 
-        if (NativeLibrary.TryLoad("libmpv-2.dll", assembly, searchPath, out var fallback))
-        {
-            return fallback;
-        }
-
         return nint.Zero;
     }
 
-    private static IEnumerable<string> EnumerateCandidates()
+    private static IReadOnlyList<MpvLibraryCandidate> EnumerateCandidates()
     {
-        var env = Environment.GetEnvironmentVariable("DMP_LIBMPV_PATH");
-        if (!string.IsNullOrWhiteSpace(env))
-        {
-            if (Directory.Exists(env))
-            {
-                yield return Path.Combine(env, "libmpv-2.dll");
-            }
-            else
-            {
-                yield return env;
-            }
-        }
-
-        var baseDir = AppContext.BaseDirectory;
-        yield return Path.Combine(baseDir, "libmpv-2.dll");
-        yield return Path.Combine(baseDir, "native", "win-x64", "libmpv-2.dll");
-
-        var dir = new DirectoryInfo(baseDir);
-        for (var i = 0; i < 8 && dir is not null; i++, dir = dir.Parent)
-        {
-            yield return Path.Combine(dir.FullName, "native", "win-x64", "libmpv-2.dll");
-        }
+        var env = Environment.GetEnvironmentVariable(MpvLibraryLocator.EnvVarName);
+        return MpvLibraryLocator.BuildCandidatePaths(
+            env,
+            AppContext.BaseDirectory,
+            IncludeDevParentSearch,
+            File.Exists);
     }
 
     public static bool TryProbeLibrary(out string? loadedPath, out string? error)
@@ -69,34 +184,37 @@ internal static partial class MpvNative
         error = null;
         try
         {
-            foreach (var candidate in EnumerateCandidates())
+            var env = Environment.GetEnvironmentVariable(MpvLibraryLocator.EnvVarName);
+            _ = MpvLibraryLocator.TryValidateEnvPath(env, File.Exists, out _, out var envRejection);
+
+            foreach (var candidate in MpvLibraryLocator.BuildCandidatePaths(
+                         env,
+                         AppContext.BaseDirectory,
+                         IncludeDevParentSearch,
+                         File.Exists))
             {
-                if (!File.Exists(candidate))
+                if (!File.Exists(candidate.Path))
                 {
                     continue;
                 }
 
-                if (NativeLibrary.TryLoad(candidate, out var handle))
+                if (NativeLibrary.TryLoad(candidate.Path, out var handle))
                 {
-                    loadedPath = candidate;
+                    // Never expose sensitive full user paths in logs/details.
+                    loadedPath = candidate.SanitizedLabel;
                     _ = handle;
                     return true;
                 }
             }
 
-            if (NativeLibrary.TryLoad("libmpv-2.dll", typeof(MpvNative).Assembly, null, out var h))
-            {
-                loadedPath = "libmpv-2.dll (default probe)";
-                _ = h;
-                return true;
-            }
-
-            error = "libmpv-2.dll not found. Place LGPL binaries under native/win-x64 or set DMP_LIBMPV_PATH.";
+            error = envRejection is not null
+                ? $"libmpv-2.dll not found ({MpvLibraryLocator.EnvVarName} rejected: {envRejection}). Place LGPL binaries under native/win-x64 or set a valid absolute .dll path in {MpvLibraryLocator.EnvVarName}."
+                : $"libmpv-2.dll not found. Place LGPL binaries under native/win-x64 or set a valid absolute .dll path in {MpvLibraryLocator.EnvVarName}.";
             return false;
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = ex.GetType().Name;
             return false;
         }
     }

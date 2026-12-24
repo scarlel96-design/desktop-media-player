@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Linq;
-using System.Globalization;
 using System.Text.Json;
 using DesktopMediaPlayer.Contracts;
 
@@ -15,10 +14,21 @@ public sealed class FileResumeStore : IResumeStore
     private readonly SpikeLogger? _logger;
 
     public FileResumeStore(SpikeLogger? logger = null)
+        : this(AppDataPaths.Current.Resume, logger)
     {
+    }
+
+    public FileResumeStore(string filePath, SpikeLogger? logger = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         _logger = logger;
-        _filePath = AppDataPaths.Current.Resume;
-        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        _filePath = filePath;
+        var dir = Path.GetDirectoryName(_filePath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
         Load();
     }
 
@@ -55,29 +65,32 @@ public sealed class FileResumeStore : IResumeStore
 
     private void Load()
     {
-        try
+        if (!AtomicFileWriter.TryReadJson<Dictionary<string, double>>(
+                _filePath,
+                options: null,
+                out var data,
+                out var quarantinedPath,
+                out var error))
         {
-            if (!File.Exists(_filePath))
+            if (error is not null)
             {
-                return;
+                var suffix = quarantinedPath is not null
+                    ? $" (quarantined: {Path.GetFileName(quarantinedPath)})"
+                    : string.Empty;
+                _logger?.Log("warn", "resume_load_failed", $"FileResumeStore: {error.GetType().Name}: {error.Message}{suffix}");
             }
 
-            var json = File.ReadAllText(_filePath);
-            var data = JsonSerializer.Deserialize<Dictionary<string, double>>(json);
-            if (data is null)
-            {
-                return;
-            }
-
-            foreach (var kv in data)
-            {
-                _map[kv.Key] = kv.Value;
-            }
+            return;
         }
-        catch (Exception ex)
+
+        if (data is null)
         {
-            _logger?.Log("warn", "resume_load_failed", $"FileResumeStore: {ex.GetType().Name}: {ex.Message}");
-            // Ignore corrupt resume store.
+            return;
+        }
+
+        foreach (var kv in data)
+        {
+            _map[kv.Key] = kv.Value;
         }
     }
 
@@ -89,7 +102,7 @@ public sealed class FileResumeStore : IResumeStore
             {
                 var snapshot = _map.ToDictionary(static kv => kv.Key, static kv => kv.Value, StringComparer.OrdinalIgnoreCase);
                 var json = JsonSerializer.Serialize(snapshot);
-                File.WriteAllText(_filePath, json);
+                AtomicFileWriter.WriteAllText(_filePath, json);
             }
             catch (Exception ex)
             {

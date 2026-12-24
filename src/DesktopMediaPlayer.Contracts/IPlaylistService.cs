@@ -13,6 +13,13 @@ public interface IPlaylistService
 
     void Add(string path);
     void Clear();
+
+    /// <summary>
+    /// Restores the selected item index without opening or auto-playing.
+    /// Out-of-range values reset <see cref="CurrentIndex"/> to -1.
+    /// </summary>
+    void RestoreCurrent(int index);
+
     void PlayAt(int index);
     void PlayNext();
     void PlayPrevious();

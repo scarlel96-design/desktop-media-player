@@ -171,16 +171,28 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         LoadFile(path);
     });
 
+    /// <summary>A3: transport command state transition is allowed only when libmpv returns rc &gt;= 0.</summary>
+    public static bool ShouldApplyCommandState(int rc) => rc >= 0;
+
+    /// <summary>A3: resolves the next playback state for Play/Pause/Stop/Close given libmpv return code.</summary>
+    public static PlaybackState ResolveCommandState(PlaybackState current, PlaybackState target, int rc) =>
+        ShouldApplyCommandState(rc) ? target : current;
+
     public void Close() => Post(() =>
     {
         _pendingOpen = null;
         CancelVoTimer();
+        var rc = 0;
         if (_mpv != nint.Zero)
         {
-            Check(MpvNative.mpv_command_string(_mpv, "stop"), "stop");
+            rc = MpvNative.mpv_command_string(_mpv, "stop");
+            Check(rc, "stop");
         }
 
-        SetState(PlaybackState.Idle);
+        if (ShouldApplyCommandState(rc))
+        {
+            SetState(PlaybackState.Idle);
+        }
     });
 
     public void Play() => Post(() =>
@@ -190,8 +202,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             return;
         }
 
-        Check(MpvNative.mpv_set_property_string(_mpv, "pause", "no"), "pause=no");
-        SetState(PlaybackState.Playing);
+        var rc = MpvNative.mpv_set_property_string(_mpv, "pause", "no");
+        Check(rc, "pause=no");
+        if (ShouldApplyCommandState(rc))
+        {
+            SetState(PlaybackState.Playing);
+        }
     });
 
     public void Pause() => Post(() =>
@@ -201,8 +217,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             return;
         }
 
-        Check(MpvNative.mpv_set_property_string(_mpv, "pause", "yes"), "pause=yes");
-        SetState(PlaybackState.Paused);
+        var rc = MpvNative.mpv_set_property_string(_mpv, "pause", "yes");
+        Check(rc, "pause=yes");
+        if (ShouldApplyCommandState(rc))
+        {
+            SetState(PlaybackState.Paused);
+        }
     });
 
     public void Stop() => Post(() =>
@@ -214,8 +234,12 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
             return;
         }
 
-        Check(MpvNative.mpv_command_string(_mpv, "stop"), "stop");
-        SetState(PlaybackState.Stopped);
+        var rc = MpvNative.mpv_command_string(_mpv, "stop");
+        Check(rc, "stop");
+        if (ShouldApplyCommandState(rc))
+        {
+            SetState(PlaybackState.Stopped);
+        }
     });
 
     public void Seek(double seconds) => Post(() =>
