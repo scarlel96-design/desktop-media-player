@@ -325,3 +325,11 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
   - 직전 검수 D1 참고사항(P1-2 125% DPI UIA 좌표 0px 종결의 결정 주체=총괄 봇, 근거=기존 개인 캡처 금지 원칙): 직전 커밋 `3f816d75`에 명시 완료.
   - P1-3 리사이즈 `Visible=False` 원인 분석(총괄에 따름): 회귀 아님, 기존 WPF `HwndHost` 동작이며 코드 수정 불필요.
 - 이 기록 커밋은 로컬 전용(push 금지). `bec2e3da..HEAD`(2커밋: `3f816d75` + 본 커밋)를 검수 봇에 push 전 검수 상정하며, 검수 PASS 및 총괄 승인 전까지 push 대기.
+
+### 2026-12-24 18:40 KST — `bec2e3da..7691d70e` 검수 결과(`CONDITIONAL PASS`) 반영 append-only 정정(D1~D4 보완)
+- **검수 보고서:** `/workspace/evidence/criteria/DOCS_PUSH_review_7691d70_20261224.txt` (`1cf4961a6d6a9766cb8800fd7542ad395fc6a690e7bffb9c4587de72ca258156`, SUMS `/workspace/evidence/criteria/DOCS_PUSH_review_7691d70_20261224.SHA256SUMS` `d39fa1754dbdc4232d47dec5dbd4743eb5d3608d6d55cf213c88a1f2310589fb`, 판정 `CONDITIONAL PASS`, Medium 2건 D1·D2 / Info 2건 D3·D4, 민감정보 신규 유입 0건).
+- **D1 정정 (`7691d70e` 제목·커밋 메시지 표현 정정):** `7691d70e` 제목·커밋 메시지의 `"FFmpeg n7.1.6 번들 FULL PASS"` 표현은 원문에 없는 요약 표현이므로 정정한다. 원문 기준 실제 상태는 정적·번들 검수 `CONDITIONAL PASS`(`PHASE_B1_FFMPEG716_review_20261224.txt`, Low `B1F-F1` `/workspace` 컨테이너 경로 문자열), CI `NOT RUN`, Windows 실기 QA 전항목 PASS(`17/17` `ExitCode=0`, 단 `C8 HEVC HOLD` 유지)이다.
+- **D2 정정 (P1-3 리사이즈 `Visible=False` 판정·근거 구분):** P1-3 Windows 실기 QA 원문은 `"이전 빌드 비교 없음 → 회귀 여부 미판정"` 상태이며, `7691d70e`에 기재한 `"회귀 아님·기존 WPF HwndHost 동작·코드 수정 불필요"`는 총괄 봇 지시에 따른 안내 사항일 뿐 독립 원인 분석 근거 파일은 `UNRECEIVED`(미수신) 상태이다. 근거 파일 수신 전까지 회귀 여부 단정을 유보한다.
+- **D3 보완 (P1-2 125% DPI UIA 0px 종결 구분):** `3f816d75`의 D1 출처 보완(결정 주체 총괄 봇·근거 개인 캡처 금지 원칙)은 UIA 좌표 0px 종결 기준에 관한 기록이며, 125% DPI 실제 시각 확인과는 별개이다.
+- **D4 보완 (라이선스 잔여 항목 및 HOLD 재확인):** `docs/phase-b1-license-20261224`(`143b8053`) 검수 보고서(`PHASE_B1_LICENSE_review_143b805_20261224.txt`) 기준 `B1L-F1`(Low, U1 원문 결정 `UNRECEIVED`·총괄 확인)과 잔여 항목(`L2·L3·L4·L6·L7·L8·L9` open/pending)이 미종결 상태이며, `C8 HEVC HOLD`가 유지된다.
+- **상태:** 로컬 append-only 정정 커밋 반영 완료(push 미실행). `bec2e3da..HEAD`(3커밋) 재검수 PASS 및 총괄 승인 후 1회 explicit-refspec 일반 push(`--no-tags`, no force) 예정.
