@@ -44,4 +44,53 @@ public sealed class MpvNonSecurityOptionsTests
         Assert.DoesNotContain("value=", msg, System.StringComparison.Ordinal);
         Assert.Equal("name=gpu-shader-cache-dir rc=-7 error=error setting option phase=pre_init_cache", msg);
     }
+
+    [Fact]
+    public void ClassifyNonSecurityOption_OscNotFound_ReturnsAbsent()
+    {
+        Assert.Equal(
+            MpvPlaybackEngine.NonSecurityOptionResult.Absent,
+            MpvPlaybackEngine.ClassifyNonSecurityOption("osc", MpvPlaybackEngine.MpvErrorOptionNotFound));
+    }
+
+    [Theory]
+    [InlineData("osc", 0)]
+    [InlineData("osc", 1)]
+    [InlineData("hwdec", 0)]
+    public void ClassifyNonSecurityOption_NonNegativeRc_ReturnsOk(string name, int rc)
+    {
+        Assert.Equal(
+            MpvPlaybackEngine.NonSecurityOptionResult.Ok,
+            MpvPlaybackEngine.ClassifyNonSecurityOption(name, rc));
+    }
+
+    [Theory]
+    [InlineData("osc", -7)]
+    [InlineData("hwdec", -5)]
+    [InlineData("vo", -5)]
+    [InlineData("ytdl", -5)]
+    public void ClassifyNonSecurityOption_OtherErrorsOrUntoleratedNames_ReturnsFailed(string name, int rc)
+    {
+        Assert.Equal(
+            MpvPlaybackEngine.NonSecurityOptionResult.Failed,
+            MpvPlaybackEngine.ClassifyNonSecurityOption(name, rc));
+    }
+
+    [Fact]
+    public void ClassifySecurityOption_RemainsSeparateFromNonSecurityAbsentList()
+    {
+        Assert.Equal(
+            MpvPlaybackEngine.SecurityOptionResult.Absent,
+            MpvPlaybackEngine.ClassifySecurityOption("ytdl", MpvPlaybackEngine.MpvErrorOptionNotFound));
+        Assert.Equal(
+            MpvPlaybackEngine.SecurityOptionResult.Failed,
+            MpvPlaybackEngine.ClassifySecurityOption("osc", MpvPlaybackEngine.MpvErrorOptionNotFound));
+    }
+
+    [Fact]
+    public void ShouldLogEndFile_SkipsOnlyStale()
+    {
+        Assert.False(MpvPlaybackEngine.ShouldLogEndFile(EndFileAction.IgnoreStale));
+        Assert.True(MpvPlaybackEngine.ShouldLogEndFile(EndFileAction.Process));
+    }
 }

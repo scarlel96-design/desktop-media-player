@@ -106,6 +106,20 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
     public static string? NonSecurityOptionFailure(string name, int rc, string errorText, string phase) =>
         rc >= 0 ? null : $"name={name} rc={rc} error={errorText} phase={phase}";
 
+    /// <summary>C3: non-security options allowed to be absent in no-Lua libmpv builds (kept separate from security AbsentTolerated).</summary>
+    public static readonly IReadOnlyCollection<string> NonSecurityAbsentTolerated = new[] { "osc" };
+
+    public enum NonSecurityOptionResult { Ok, Absent, Failed }
+
+    /// <summary>C3: Absent only for a tolerated non-security option reporting option-not-found; any other rc &lt; 0 is Failed.</summary>
+    public static NonSecurityOptionResult ClassifyNonSecurityOption(string name, int rc) =>
+        rc >= 0 ? NonSecurityOptionResult.Ok
+        : rc == MpvErrorOptionNotFound && NonSecurityAbsentTolerated.Contains(name) ? NonSecurityOptionResult.Absent
+        : NonSecurityOptionResult.Failed;
+
+    /// <summary>C3 (P1-1-F1): stale END_FILE is logged once via stale_end_file (info), omitting duplicate LogEndFile.</summary>
+    public static bool ShouldLogEndFile(EndFileAction action) => action != EndFileAction.IgnoreStale;
+
     /// <summary>SEC-YTDL-01d: MPV_ERROR_OPTION_NOT_FOUND.</summary>
     public const int MpvErrorOptionNotFound = -5;
 
@@ -805,9 +819,17 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
 
     private int LogNonSecurityFailure(string name, int rc, string phase)
     {
-        if (NonSecurityOptionFailure(name, rc, rc < 0 ? MpvNative.GetErrorString(rc) : string.Empty, phase) is { } msg)
+        switch (ClassifyNonSecurityOption(name, rc))
         {
-            _logger.Log("warn", "option_set_failed", msg);
+            case NonSecurityOptionResult.Absent:
+                _logger.Log("info", "option_absent", $"name={name} rc={rc} phase={phase}");
+                break;
+            case NonSecurityOptionResult.Failed:
+                if (NonSecurityOptionFailure(name, rc, MpvNative.GetErrorString(rc), phase) is { } msg)
+                {
+                    _logger.Log("warn", "option_set_failed", msg);
+                }
+                break;
         }
 
         return rc;
@@ -930,15 +952,17 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
                 // S103 + B2: isolate stale END_FILE by playlist_entry_id / AwaitingStart before S103 mapping.
                 var end = ReadEndFile(evt.data);
                 var endAction = _transition.ClassifyEndFile(end?.playlist_entry_id, end?.reason ?? -1);
-                LogEndFile(end, stale: endAction == EndFileAction.IgnoreStale);
-                if (endAction == EndFileAction.IgnoreStale)
+                if (!ShouldLogEndFile(endAction))
                 {
                     var entryText = end?.playlist_entry_id.ToString(CultureInfo.InvariantCulture) ?? "none";
                     var activeText = _transition.ActiveEntryId?.ToString(CultureInfo.InvariantCulture) ?? "none";
                     var reasonText = end is { } e ? $"{EndFileReasonName(e.reason)}({e.reason})" : "none";
-                    _logger.Log("info", "stale_end_file", $"reason={reasonText} entry={entryText} active={activeText}");
+                    var errorText = end is { } err ? err.error.ToString(CultureInfo.InvariantCulture) : "0";
+                    _logger.Log("info", "stale_end_file", $"reason={reasonText} error={errorText} entry={entryText} active={activeText}");
                     break;
                 }
+
+                LogEndFile(end);
 
                 if (end is { reason: 4 } failed)
                 {
@@ -1204,7 +1228,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         _ => "unknown",
     };
 
-    private void LogEndFile(MpvEventEndFile? end, bool stale)
+    private void LogEndFile(MpvEventEndFile? end)
     {
         if (end is not { } e)
         {
@@ -1212,8 +1236,7 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         }
 
         var name = EndFileReasonName(e.reason);
-        var suffix = stale ? " stale=1" : string.Empty;
-        _logger.Log(e.reason == 4 ? "warn" : "info", "end_file", $"reason={name}({e.reason}) error={e.error} state={_state}{suffix}");
+        _logger.Log(e.reason == 4 ? "warn" : "info", "end_file", $"reason={name}({e.reason}) error={e.error} state={_state}");
     }
 
     private void LogSeekLatency()
@@ -1497,67 +1520,3 @@ public sealed class MpvPlaybackEngine : IPlaybackEngine, INativeRuntimeProbe
         {
             return;
         }
-
-        void Invoke()
-        {
-            try
-            {
-                call(observer);
-            }
-            catch (Exception ex)
-            {
-                // Observer must not kill the engine thread.
-                _logger.Log("warn", "observer_exception", $"{ex.GetType().Name}: {ex.Message}");
-            }
-        }
-
-        if (_sync is not null)
-        {
-            _sync.Post(_ => Invoke(), null);
-        }
-        else
-        {
-            Invoke();
-        }
-    }
-
-    private void Check(int rc, string what)
-    {
-        if (rc < 0)
-        {
-            RaiseError($"mpv.{what}", MpvNative.GetErrorString(rc), recoverable: true);
-        }
-    }
-
-    private void DestroyMpv()
-    {
-        _transition.OnStopRequested();
-        // S102: atomically take ownership so only one caller destroys the handle.
-        // S104: take the handle under _handleGate so no getter is mid-call; destroy outside the lock (no UI-thread wait).
-        nint h;
-        lock (_handleGate)
-        {
-            h = Interlocked.Exchange(ref _mpv, nint.Zero);
-        }
-        if (h == nint.Zero)
-        {
-            return;
-        }
-
-        try
-        {
-            MpvNative.mpv_terminate_destroy(h);
-        }
-        catch (Exception ex)
-        {
-            _logger.Log("warn", "mpv_destroy_failed", $"{ex.GetType().Name}: {ex.Message}");
-            // Best-effort shutdown.
-        }
-    }
-}
-
-internal static class NativeMethods
-{
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern bool SetWindowPos(nint hwnd, nint hwndInsertAfter, int x, int y, int cx, int cy, uint flags);
-}
