@@ -405,3 +405,26 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
 - **D2 정정 (`ea3d045a` 생성 시점):** `5cbd49bb`의 "`ea3d045a`는 유지·확정 선언 직전에 생성" 표현을 정정한다. `ea3d045a` 커밋 시각은 `2026-12-25 10:29:42 KST`(비서 실측)이며, 총괄 봇의 HALT 유지·확정 선언 시각은 `10:29:34 KST`(검수 봇 실측에 따름)로 선언 **8초 후** 생성되었다. 해당 커밋은 선언 메시지 수신 전 시작한 체크포인트 기록이며 내용은 사용량 관측·직전 push 기록에 한정된다.
 - **D3 (Info, 정정 불요):** 2026-12-24 20:30 KST 기록의 "잔여 10% 도달 시에만 안전 중단" 방침과 달리 실제 HALT는 `2026-12-24 22:49 KST`(총괄 봇에 따름)에 시작되었음을 참고로 남긴다.
 - **상태:** 로컬 append-only 정정 커밋(push 미실행). `19f61c67..HEAD`(3커밋) 재검수 PASS 및 총괄 승인 후 push 예정.
+
+### 2026-12-30 23:52 KST — `main` 병합·push, v1.0 중간 출시 결정, 미사용 회의실 정리 결정 기록
+- **1. `main` 병합 및 push**
+  - 원격 `main` 변경: `e3bc66964bacc76f5d953285ab8ce2b977ecf103` → `7f7e497d507d4dcff6dcb520aaa937ee0451df7d` (`2026-12-30 23:51 KST` 비서 `ls-remote` 직접 확인, `e3bc6696`은 `7f7e497d`의 조상 → Fast-Forward 관계 확인, 누적 131파일 `+16875/-738`).
+  - push: `2026-12-30 23:49:42~45 KST` 통합·디버그 봇이 일반 FF push 1회 실행(`--no-tags`, 단일 refspec, C7v2 훅 적용) (총괄 봇에 따름).
+  - 병합 2건(비서 직접 확인, 신원 모두 허용 noreply):
+    - 병합 1: `a02b526291a3c0ca8644af238eec76d1666b26ad` (부모 `e3bc6696` + `c5d0687715c50f13ec4fa96f7acb1c04a6592e79`, `--no-ff`, P0→P1-3·C-1·C-3·C-2 포함, 커밋 시각 `23:35:45 KST`)
+    - 병합 2: `7f7e497d507d4dcff6dcb520aaa937ee0451df7d` (부모 `a02b5262` + `d2e4a07b1c7a4109fa9d230f98b457440f70c2cd` = 원격 `docs/phase-b1-license-20261224` 현재 tip, `--no-ff`, MIT `LICENSE`·`THIRD_PARTY_NOTICES.md`·`licenses/`, 커밋 시각 `23:35:54 KST`)
+  - 검수 근거: `/workspace/evidence/main-merge-20261230/MAIN_MERGE_review_7f7e497_20261230.txt` (`4e099ff90fbcd4f077e1fa624ad87243f209aa1045b1688ed661a793b0c0389e`, SUMS `6e8b894e878aad3b6cbfa8acd59fa8ae159660a9bd164a19a85dcc3a18684b65`, `sha256sum -c` OK) — **PASS** (Medium 이상 0건, Low 0건, Info 2건; 박스 기준 독립 빌드·테스트 Release 525/525·DIAG 581/581; GitHub Actions CI `NOT RUN`, WPF Linux smoke `NOT RUN`; 판정은 push/merge 승인 아님).
+  - 사용자 승인 (총괄 봇에 따름, 원문 `UNRECEIVED`): `22:33 KST` 병합 승인, `23:34 KST` 라이선스 브랜치 포함, `23:49 KST` 통합·디버그 채팅에서 push 직접 승인.
+  - 총괄 봇 `23:5x KST` `ls-remote` 원격 `main` = `7f7e497d` 확인(총괄 봇에 따름) 및 비서 `23:51 KST` 재확인 일치.
+  - 유지 사항: C-2 `Visual Gate NOT TESTED`, `C8 HEVC HOLD`, Windows 실기 QA 기준 미충족 항목은 병합으로 해소되지 않음.
+- **2. 사용자 결정 (`23:48 KST`, 총괄 봇에 따름, 원문 `UNRECEIVED`)**
+  - 다이나믹 사운드 등 무거운 작업(Phase 2·3)은 뒤로 미룬다.
+  - `main` 재생기와 Lumen v2 Phase 1(Windows QA 통과 조건)을 v1.0 중간 버전으로 먼저 정식 출시하고, 이후 고도화를 병행한다.
+  - 출시 범위 문서: 기획 봇이 `RELEASE-SCOPE-v1.0` 작성 중(`UNRECEIVED`). v1.0은 Windows QA 통과 전까지 출시 확정이 아니다.
+- **3. 사용자 결정 (`23:49~23:50 KST`, 총괄 봇에 따름, 원문 `UNRECEIVED`)**
+  - 쓰지 않는 회의실은 대화 기록을 보관한 뒤 제거한다. 보관본 작성 진행 중(대상 회의실 목록·보관본 경로·SHA-256 `UNRECEIVED`).
+- **직전 검수 Info 반영 (`DOCS_PUSH_review_678e1f3_20261230.txt` `4f37b35d…7741`):**
+  - N1: `ea3d045a`를 HALT 유지·확정 선언 수신 전에 시작했다는 설명은 작업 시작 시각을 직접 보여주는 자료가 없어 `UNVERIFIED`로 둔다.
+  - N2: `678e1f34` 정정 섹션 제목 `22:08 KST`는 실제 커밋 시각 `2026-12-30 22:07:16 KST`와 다르다(제목 시각은 작성 시각 근사치).
+- **기록 위치 참고:** 요청된 `PROJECT-STATUS` 파일은 이 브랜치에 없어 기존 관례대로 `DECISION_LOG-20261105-20261110.md`와 `CONTINUITY-STATUS-NOW.md`에 같은 내용을 기록한다.
+- **상태:** 로컬 append-only 커밋(push 미실행). 검수 PASS 후 상시 허용(B)에 따라 단일 explicit-refspec 일반 push 예정.
