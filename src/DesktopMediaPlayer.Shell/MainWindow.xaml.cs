@@ -3,10 +3,15 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using DesktopMediaPlayer.Contracts;
+using SeekOrigin = DesktopMediaPlayer.Contracts.SeekOrigin;
+using DesktopMediaPlayer.Platform;
 using DesktopMediaPlayer.Playback;
 using Microsoft.Win32;
 
@@ -16,10 +21,12 @@ namespace DesktopMediaPlayer.Shell;
 /// Phase A Shell: UX-001 chrome through S19 (theme prefs Soft).
 /// Facade-only. Blur OFF. No settings search / P1.
 /// </summary>
-public partial class MainWindow : Window, IPlaybackObserver
+public partial class MainWindow : Window, IPlaybackObserver, IAudioControlObserver, IVideoRenderObserver
 {
     private readonly DispatcherTimer _positionTimer;
     private readonly DispatcherTimer _autoHideTimer;
+    private readonly DispatcherTimer _scrubPreviewTimer;
+    private readonly ScrubCoalescer _scrubCoalescer = new(ScrubCoalescer.DefaultThrottleTicks);
     private PlaybackFacade? _facade;
     private IPlaylistService? _playlist;
     private IResumeStore? _resume;
@@ -37,13 +44,38 @@ public partial class MainWindow : Window, IPlaybackObserver
     private AppThemeMode _theme = LoadInitialTheme();
     private string? _currentPath;
     private double? _pendingResumeSeconds;
+    private SeekOrigin _pendingResumeOrigin = SeekOrigin.Resume;
     private DateTime _lastHoverUtc = DateTime.MinValue;
     private static readonly TimeSpan HoverThrottle = TimeSpan.FromMilliseconds(100);
     private double _subtitleOffsetSeconds;
-    private readonly DispatcherTimer _osdFadeTimer;
-    private DateTime _osdShownUtc = DateTime.MinValue;
+    private readonly DispatcherTimer _osdHoldTimer;
     private const double SubtitleOffsetStepSeconds = 0.1;
     private static readonly TimeSpan OsdVisible = TimeSpan.FromSeconds(1.2);
+    private UiPrefs _uiPrefs = UiPrefs.Default;
+    private volatile bool _closed;
+    private AudioPrefs _audioPrefs = AudioPrefs.Default;
+    private AudioPreset _soundPreset = AudioPreset.Off;
+    private VideoRenderPrefs _renderPrefs = VideoRenderPrefs.Default;
+    private ToneMappingMode _requestedToneMapping = ToneMappingMode.Auto;
+    private bool _toneMappingFailed;
+    private bool _renderUiSync;
+    private bool _soundPresetFailed;
+    private bool _suppressSoundOptionEvent;
+    private bool _audioErrorShown;
+    private readonly AudioOutputNoticePolicy _audioNoticePolicy = new();
+    private readonly DispatcherTimer _audioNoticeTimer;
+    private bool _isDarkTheme = true;
+    private bool _hwndInitialized;
+    private bool _backdropFallbackLogged;
+    private string? _lastBackdropAppliedLog;
+    private bool _userPreferenceSubscribed;
+    private FlyoutVisibilityState _flyoutState;
+    private int _chromeAnimGen;
+    private int _trackFlyoutAnimGen;
+    private int _mediaInfoAnimGen;
+    private int _playlistAnimGen;
+    private int _osdAnimGen;
+    private int _spinnerAnimGen;
 
     public MainWindow()
     {
@@ -58,16 +90,32 @@ public partial class MainWindow : Window, IPlaybackObserver
             SyncMuteFromEngine();
         };
 
-        _osdFadeTimer = new DispatcherTimer
+        _uiPrefs = UiPrefsStore.LoadOrCreate(log: LogUiPrefs);
+        _audioPrefs = AudioPrefsStore.LoadOrCreate(log: LogAudioPrefs);
+        _soundPreset = _audioPrefs.SoundPreset;
+        _renderPrefs = VideoRenderPrefsStore.LoadOrCreate(log: LogRenderPrefs);
+        _requestedToneMapping = _renderPrefs.ToneMapping;
+        _audioNoticeTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(50)
+            Interval = TimeSpan.FromMilliseconds(AudioOutputNoticePolicy.CoalesceWindowMs)
         };
-        _osdFadeTimer.Tick += OsdFadeTimer_Tick;
+        _audioNoticeTimer.Tick += AudioNoticeTimer_Tick;
+        _osdHoldTimer = new DispatcherTimer
+        {
+            Interval = OsdVisible
+        };
+        _osdHoldTimer.Tick += OsdHoldTimer_Tick;
         _autoHideTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(2.5)
         };
         _autoHideTimer.Tick += (_, _) => TryAutoHideChrome();
+
+        _scrubPreviewTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(25)
+        };
+        _scrubPreviewTimer.Tick += ScrubPreviewTimer_Tick;
 
         Loaded += OnLoaded;
         SizeChanged += (_, _) =>
@@ -97,9 +145,29 @@ public partial class MainWindow : Window, IPlaybackObserver
         // register with handledEventsToo=true (LostMouseCapture stays in XAML; no racing Up lambda).
         SeekSlider.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(SeekSlider_DragStarted), true);
         SeekSlider.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(SeekSlider_Committed), true);
+        SeekSlider.ValueChanged += SeekSlider_ValueChanged;
+        SeekSlider.MouseEnter += (_, _) => UpdateSeekThumbOpacity();
+        SeekSlider.MouseLeave += (_, _) => UpdateSeekThumbOpacity();
+        SeekSlider.GotKeyboardFocus += (_, _) => UpdateSeekThumbOpacity();
+        SeekSlider.LostKeyboardFocus += (_, _) => UpdateSeekThumbOpacity();
+        SeekSlider.GotMouseCapture += (_, _) => UpdateSeekThumbOpacity();
+        SeekSlider.LostMouseCapture += (_, _) => UpdateSeekThumbOpacity();
         // S96 Soft: same handledEventsToo registration for the volume bar (IsMoveToPoint handles the Down before the thumb can capture).
         VolumeSlider.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(VolumeSlider_DragStarted), true);
         ApplyTheme(_theme);
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwndInitialized = true;
+        if (!_userPreferenceSubscribed)
+        {
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            _userPreferenceSubscribed = true;
+        }
+
+        ApplyWindowBackdrop();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -116,6 +184,10 @@ public partial class MainWindow : Window, IPlaybackObserver
         }
 
         _facade.AddObserver(this);
+        _facade.AddAudioObserver(this);
+        _facade.SetSoundPreset(_soundPreset);
+        _facade.AddRenderObserver(this);
+        _facade.SetToneMapping(_requestedToneMapping);
         RefreshTransportEnabled();
         ApplyPersistedVolumePrefs();
         ApplyPersistedPlaylistPrefs();
@@ -134,10 +206,48 @@ public partial class MainWindow : Window, IPlaybackObserver
             ShowError(
                 "libmpv-2.dll not found. Place LGPL binaries under native/win-x64 or set DMP_LIBMPV_PATH. "
                 + (detail ?? string.Empty));
+            LogStartupArg(app, StartupOpenOutcome.ProbeFailed, null);
         }
         else
         {
             StatusText.Text = "Ready — open a local media file.";
+            if (app.StartupMediaPath is { } startupPath)
+            {
+                var failure = TryOpenStartupFile(startupPath);
+                LogStartupArg(app, failure is null ? StartupOpenOutcome.Opened : StartupOpenOutcome.OpenFailed, failure);
+            }
+            else
+            {
+                LogStartupArg(app, StartupArgsLog.NoPathOutcome(app.StartupArgCount), null);
+            }
+        }
+    }
+
+    /// <summary>CLI startup arg: one line, extension only (no full path, privacy).</summary>
+    private static void LogStartupArg(App app, StartupOpenOutcome outcome, string? reason)
+    {
+        var ext = app.StartupMediaPath is { } p ? System.IO.Path.GetExtension(p) : string.Empty;
+        app.Logger?.Log("info", "startup_args", StartupArgsLog.Format(app.StartupArgCount, outcome, reason, ext));
+    }
+
+    /// <summary>KI-CLIARG-01: startup open with a real result. Returns null on success, else not_found/exception.
+    /// Async load errors (e.g. unsupported format) surface later via engine events, not here.</summary>
+    private string? TryOpenStartupFile(string path)
+    {
+        if (!System.IO.File.Exists(path))
+        {
+            return "not_found";
+        }
+
+        try
+        {
+            OpenMediaFiles(new[] { path });
+            return null;
+        }
+        catch (System.Exception ex)
+        {
+            (Application.Current as App)?.Logger?.Log("warn", "startup_args_open_error", ex.GetType().Name);
+            return "exception";
         }
     }
 
@@ -215,7 +325,7 @@ public partial class MainWindow : Window, IPlaybackObserver
                 LastOpenDirectoryPrefsStore.Persist(dir);
             }
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft ignore path/IO failures.
             (Application.Current as App)?.Logger?.Log("warn", "last_open_dir_persist_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -314,7 +424,7 @@ public partial class MainWindow : Window, IPlaybackObserver
             _facade.LoadExternalSubtitle(path);
             PopulateTrackList(MediaTrackKind.Subtitle);
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft no-op.
             (Application.Current as App)?.Logger?.Log("warn", "subtitle_drop_load_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -366,10 +476,11 @@ public partial class MainWindow : Window, IPlaybackObserver
         TryAttachRenderHost();
         PersistResume();
 
+        CancelScrub();
         var first = paths[0];
         _currentPath = first;
         _subtitleOffsetSeconds = 0;
-        ArmPendingResume(_currentPath);
+        ArmPendingResume(_currentPath, SeekOrigin.Resume);
 
         if (_playlist is not null)
         {
@@ -380,7 +491,7 @@ public partial class MainWindow : Window, IPlaybackObserver
             }
 
             _playlist.PlayAt(startIndex);
-            SyncCurrentPathFromPlaylist();
+            SyncCurrentPathFromPlaylist(SeekOrigin.Resume);
         }
         else
         {
@@ -396,13 +507,47 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void Play_Click(object sender, RoutedEventArgs e)
     {
-        // S75 Soft: Play at EOF (within 0.25s of end) restarts from 0 (keep-open pause release hypothesis).
-        var duration = _facade?.GetDuration() ?? 0;
-        if (duration > 0 && _facade?.GetPosition() >= duration - 0.25) { _facade?.Seek(0); }
+        _ = TryHandlePlayRequest();
+    }
 
-        _facade?.Play();
+    // D3 (P1-2-F1): returns true only when an actual play/open action occurred,
+    // so Space/MediaPlayPause does not show "Play" OSD on NoOpUnloaded (empty playlist).
+    private bool TryHandlePlayRequest()
+    {
+        if (_facade is null)
+        {
+            return false;
+        }
+
+        // C1: When unloaded (Idle/Stopped/Error), open the selected playlist item instead of sending Play to an idle engine.
+        var action = PlayRequestPolicy.Decide(
+            _facade.GetState(),
+            _playlist?.Items.Count ?? 0,
+            _playlist?.CurrentIndex ?? -1,
+            out var targetIndex);
+
+        if (action == PlayRequestAction.OpenPlaylistItem)
+        {
+            PlayPlaylistItemAt(targetIndex);
+            return true;
+        }
+
+        if (action == PlayRequestAction.NoOpUnloaded)
+        {
+            return false;
+        }
+
+        // S75 Soft: Play at EOF (within 0.25s of end) restarts from 0 (keep-open pause release hypothesis).
+        var duration = _facade.GetDuration();
+        if (duration > 0 && _facade.GetPosition() >= duration - 0.25)
+        {
+            _facade.Seek(0, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.EofRestart, Stopwatch.GetTimestamp()));
+        }
+
+        _facade.Play();
         _positionTimer.Start();
         ArmAutoHide();
+        return true;
     }
 
     private void Pause_Click(object sender, RoutedEventArgs e)
@@ -422,6 +567,7 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void Stop_Click(object sender, RoutedEventArgs e)
     {
+        CancelScrub();
         PersistResume();
         _facade?.Stop();
         UpdateTimeLabels(0, _durationSeconds);
@@ -462,16 +608,17 @@ public partial class MainWindow : Window, IPlaybackObserver
         ArmAutoHide();
     }
 
-    private void SyncCurrentPathFromPlaylist()
+    private void SyncCurrentPathFromPlaylist(SeekOrigin resumeOrigin = SeekOrigin.Switch)
     {
         if (_playlist is null || _playlist.CurrentIndex < 0 || _playlist.CurrentIndex >= _playlist.Items.Count)
         {
             return;
         }
 
+        CancelScrub();
         _currentPath = _playlist.Items[_playlist.CurrentIndex];
         _subtitleOffsetSeconds = 0;
-        ArmPendingResume(_currentPath);
+        ArmPendingResume(_currentPath, resumeOrigin);
     }
 
     private void RefreshTransportEnabled()
@@ -593,33 +740,12 @@ public partial class MainWindow : Window, IPlaybackObserver
         ShowTopmostOsd();
     }
 
-    private void ShowTopmostOsd()
-    {
-        SubtitleOsdText.Text = Topmost ? "Always on top: On" : "Always on top: Off";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
-    }
+    private void ShowTopmostOsd() => ShowOsd(Topmost ? "Always on top: On" : "Always on top: Off");
 
-    private void ShowVolumeOsd()
-    {
-        SubtitleOsdText.Text = $"Volume {(int)Math.Round(VolumeSlider.Value)}";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
-    }
+    private void ShowVolumeOsd() => ShowOsd($"Volume {(int)Math.Round(VolumeSlider.Value)}");
 
     /// <summary>S25 Soft: Mute On/Off Opacity OSD (same Soft path as ShowVolumeOsd).</summary>
-    private void ShowMuteOsd()
-    {
-        SubtitleOsdText.Text = _muteUi ? "Mute On" : "Mute Off";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
-    }
+    private void ShowMuteOsd() => ShowOsd(_muteUi ? "Mute On" : "Mute Off");
 
     /// <summary>S30 Soft: copy current media path to Clipboard; missing path Soft no-op.</summary>
     private void SoftCopyCurrentPath()
@@ -645,13 +771,9 @@ public partial class MainWindow : Window, IPlaybackObserver
         try
         {
             Clipboard.SetText(path);
-            SubtitleOsdText.Text = "Path copied";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Path copied");
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft ignore clipboard failures.
             (Application.Current as App)?.Logger?.Log("warn", "clipboard_copy_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -688,13 +810,9 @@ public partial class MainWindow : Window, IPlaybackObserver
         try
         {
             Clipboard.SetText(name);
-            SubtitleOsdText.Text = "Filename copied";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Filename copied");
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft ignore clipboard failures.
             (Application.Current as App)?.Logger?.Log("warn", "clipboard_copy_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -731,13 +849,9 @@ public partial class MainWindow : Window, IPlaybackObserver
         try
         {
             Clipboard.SetText(dir);
-            SubtitleOsdText.Text = "Folder copied";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Folder copied");
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft ignore clipboard failures.
             (Application.Current as App)?.Logger?.Log("warn", "clipboard_copy_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -755,7 +869,7 @@ public partial class MainWindow : Window, IPlaybackObserver
                 title = _facade.GetMediaInfo().Title;
             }
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft ignore GetMediaInfo failures.
             (Application.Current as App)?.Logger?.Log("warn", "media_info_read_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -790,13 +904,9 @@ public partial class MainWindow : Window, IPlaybackObserver
         try
         {
             Clipboard.SetText(title);
-            SubtitleOsdText.Text = "Title copied";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Title copied");
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft ignore clipboard failures.
             (Application.Current as App)?.Logger?.Log("warn", "clipboard_copy_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -815,11 +925,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         if (string.IsNullOrWhiteSpace(text) || text == "--:--") return;
         try {
           Clipboard.SetText(text);
-          SubtitleOsdText.Text = "Time copied";
-          SubtitleOsdText.Opacity = 1;
-          _osdShownUtc = DateTime.UtcNow;
-          _osdFadeTimer.Stop();
-          _osdFadeTimer.Start();
+          ShowOsd("Time copied");
         } catch { /* Soft ignore clipboard Soft */ }
     }
 
@@ -835,11 +941,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         if (string.IsNullOrWhiteSpace(text) || text == "--:--") return;
         try {
           Clipboard.SetText(text);
-          SubtitleOsdText.Text = "Length copied";
-          SubtitleOsdText.Opacity = 1;
-          _osdShownUtc = DateTime.UtcNow;
-          _osdFadeTimer.Stop();
-          _osdFadeTimer.Start();
+          ShowOsd("Length copied");
         } catch { /* Soft ignore clipboard Soft */ }
     }
 
@@ -858,11 +960,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         if (string.IsNullOrWhiteSpace(text) || text == "--:--") return;
         try {
           Clipboard.SetText(text);
-          SubtitleOsdText.Text = "Remaining copied";
-          SubtitleOsdText.Opacity = 1;
-          _osdShownUtc = DateTime.UtcNow;
-          _osdFadeTimer.Stop();
-          _osdFadeTimer.Start();
+          ShowOsd("Remaining copied");
         } catch { /* Soft ignore clipboard Soft */ }
     }
 
@@ -880,7 +978,7 @@ public partial class MainWindow : Window, IPlaybackObserver
             _facade.SetSubtitleOffset(0);
             ShowSubtitleOffsetOsd();
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft no-op.
             (Application.Current as App)?.Logger?.Log("warn", "subtitle_offset_reset_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -916,13 +1014,9 @@ public partial class MainWindow : Window, IPlaybackObserver
                 Arguments = "/select," + '"' + path + '"',
                 UseShellExecute = true
             });
-            SubtitleOsdText.Text = "Shown in folder";
-            SubtitleOsdText.Opacity = 1;
-            _osdShownUtc = DateTime.UtcNow;
-            _osdFadeTimer.Stop();
-            _osdFadeTimer.Start();
+            ShowOsd("Shown in folder");
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // Soft ignore explorer launch failures.
             (Application.Current as App)?.Logger?.Log("warn", "explorer_launch_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -960,11 +1054,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         _facade.SelectTrack(MediaTrackKind.Audio, next.Id);
 
         var label = next.Title ?? next.Language ?? ("#" + next.Id);
-        SubtitleOsdText.Text = "Audio " + label;
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd("Audio " + label);
     }
 
     /// <summary>S43 Soft: cycle subtitle tracks Soft via ListTracks+SelectTrack Soft wrap; no flyout Soft open.</summary>
@@ -998,11 +1088,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         _facade.SelectTrack(MediaTrackKind.Subtitle, next.Id);
 
         var label = next.Title ?? next.Language ?? ("#" + next.Id);
-        SubtitleOsdText.Text = "Subtitle " + label;
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd("Subtitle " + label);
     }
 
     /// <summary>S44 Soft: cycle video tracks Soft via ListTracks+SelectTrack Soft wrap; no flyout Soft open.</summary>
@@ -1036,11 +1122,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         _facade.SelectTrack(MediaTrackKind.Video, next.Id);
 
         var label = next.Title ?? next.Language ?? ("#" + next.Id);
-        SubtitleOsdText.Text = "Video " + label;
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd("Video " + label);
     }
 
     /// <summary>S35 Soft: toggle chrome pin Soft (no persist).</summary>
@@ -1051,19 +1133,14 @@ public partial class MainWindow : Window, IPlaybackObserver
         {
             ShowChrome();
             _autoHideTimer.Stop();
-            SubtitleOsdText.Text = "Chrome pinned";
         }
         else
         {
             ArmAutoHide();
-            SubtitleOsdText.Text = "Chrome unpinned";
         }
 
         PersistChromePinPrefs();
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd(_chromePinned ? "Chrome pinned" : "Chrome unpinned");
     }
 
     private void RefreshMuteGlyph()
@@ -1092,7 +1169,10 @@ public partial class MainWindow : Window, IPlaybackObserver
     // so ApplyTimeline/OnPositionChanged cannot overwrite the thumb mid-drag.
     private void SeekSlider_DragStarted(object sender, MouseButtonEventArgs e)
     {
+        var inputTs = Stopwatch.GetTimestamp();
         _seekDragging = true;
+        _scrubCoalescer.OnPress(SeekSlider.Value, inputTs);
+        _scrubPreviewTimer.Start();
         // S71 Soft: Slider already jumped to the clicked point and handled the Down; after layout puts the thumb there,
         // hand the Down to the thumb so holding and moving drags it (release still commits once via SeekSlider_Committed).
         if (e.Handled && SeekSlider.Template.FindName("PART_Track", SeekSlider) is System.Windows.Controls.Primitives.Track { Thumb: { } thumb })
@@ -1100,6 +1180,55 @@ public partial class MainWindow : Window, IPlaybackObserver
             SeekSlider.UpdateLayout();
             thumb.RaiseEvent(new MouseButtonEventArgs(e.MouseDevice, e.Timestamp, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = thumb });
         }
+    }
+
+    private void SeekSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_seekDragging || _facade is null)
+        {
+            return;
+        }
+
+        var decision = _scrubCoalescer.OnMove(e.NewValue, Stopwatch.GetTimestamp());
+        if (decision.Kind == ScrubActionKind.IssuePreview)
+        {
+            IssuePreviewSeek(decision);
+        }
+    }
+
+    private void ScrubPreviewTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_seekDragging || _facade is null)
+        {
+            _scrubPreviewTimer.Stop();
+            return;
+        }
+
+        var decision = _scrubCoalescer.OnTick(Stopwatch.GetTimestamp());
+        if (decision.Kind == ScrubActionKind.IssuePreview)
+        {
+            IssuePreviewSeek(decision);
+        }
+    }
+
+    private void IssuePreviewSeek(ScrubDecision decision)
+    {
+        if (_facade is null)
+        {
+            return;
+        }
+
+        var tag = new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserDrag, decision.InputTimestamp, decision.CoalescedCount);
+        _facade.SeekPreview(decision.TargetSeconds, tag);
+    }
+
+    private void CancelScrub()
+    {
+        _scrubPreviewTimer.Stop();
+        _scrubCoalescer.Cancel();
+        // P1-3-F2: cancellation also ends the drag so timeline updates are not frozen.
+        // The normal drag-end path (EndSeekDrag) does not call CancelScrub and keeps KI-024 release order.
+        _seekDragging = false;
     }
 
     private void VolumeSlider_DragStarted(object sender, MouseButtonEventArgs e)
@@ -1129,7 +1258,13 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        CommitSeek();
+        _scrubPreviewTimer.Stop();
+        var decision = _scrubCoalescer.OnRelease(SeekSlider.Value, Stopwatch.GetTimestamp());
+        if (decision.Kind == ScrubActionKind.IssueFinal)
+        {
+            CommitSeek(decision);
+        }
+
         _seekDragging = false;
     }
 
@@ -1184,37 +1319,48 @@ public partial class MainWindow : Window, IPlaybackObserver
     private void ShowSubtitleOffsetOsd()
     {
         var sign = _subtitleOffsetSeconds >= 0 ? "+" : "";
-        SubtitleOsdText.Text = $"Subtitle {sign}{_subtitleOffsetSeconds:0.0}s";
+        ShowOsd($"Subtitle {sign}{_subtitleOffsetSeconds:0.0}s");
+    }
+
+    /// <summary>Phase C-1 G3: unified OSD display with time-based Opacity fade-out (no 50ms stepping).</summary>
+    private void ShowOsd(string text)
+    {
+        _osdAnimGen++;
+        _osdHoldTimer.Stop();
+        SubtitleOsdText.BeginAnimation(UIElement.OpacityProperty, null);
+        SubtitleOsdText.Text = text;
         SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        _osdHoldTimer.Start();
     }
 
-    private void OsdFadeTimer_Tick(object? sender, EventArgs e)
+    private void OsdHoldTimer_Tick(object? sender, EventArgs e)
     {
-        var elapsed = DateTime.UtcNow - _osdShownUtc;
-        if (elapsed < OsdVisible)
-        {
-            SubtitleOsdText.Opacity = 1;
-            return;
-        }
+        _osdHoldTimer.Stop();
+        var gen = _osdAnimGen;
+        AnimateOpacity(
+            SubtitleOsdText,
+            0.0,
+            MotionPolicy.OsdFadeOutMs,
+            easeOut: null,
+            onCompleted: () =>
+            {
+                if (_osdAnimGen != gen)
+                {
+                    return;
+                }
 
-        var fade = (elapsed - OsdVisible).TotalMilliseconds / 300.0;
-        if (fade >= 1)
-        {
-            SubtitleOsdText.Opacity = 0;
-            SubtitleOsdText.Text = "";
-            _osdFadeTimer.Stop();
-            return;
-        }
-
-        SubtitleOsdText.Opacity = Math.Clamp(1.0 - fade, 0, 1);
+                SubtitleOsdText.Text = "";
+            });
     }
 
-    private void CommitSeek()
+    private void CommitSeek(ScrubDecision decision)
     {
-        _facade?.Seek(SeekSlider.Value);
+        if (_facade is not null)
+        {
+            var tag = new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserClick, decision.InputTimestamp, decision.CoalescedCount);
+            _facade.Seek(decision.TargetSeconds, tag);
+        }
+
         PersistResume();
     }
 
@@ -1226,6 +1372,8 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        var inputTs = Stopwatch.GetTimestamp();
+        CancelScrub();
         var position = _facade.GetPosition();
         var duration = _facade.GetDuration();
         var target = position + deltaSeconds;
@@ -1238,29 +1386,16 @@ public partial class MainWindow : Window, IPlaybackObserver
             target = Math.Max(0, target);
         }
 
-        _facade.Seek(target);
+        _facade.SeekRelative(target - position, SeekPrecision.Keyframe, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserKey, inputTs));
         ShowSeekOsd(target, duration);
     }
 
     /// <summary>S57 Soft: OSD "position / duration" after keyboard seek; display only.</summary>
-    private void ShowSeekOsd(double target, double duration)
-    {
-        SubtitleOsdText.Text = $"{FormatTime(target, true)} / {FormatTime(duration, duration > 0)}";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
-    }
+    private void ShowSeekOsd(double target, double duration) =>
+        ShowOsd($"{FormatTime(target, true)} / {FormatTime(duration, duration > 0)}");
 
     /// <summary>S60 Soft: OSD "Paused"/"Play" after Space/MediaPlayPause key; display only.</summary>
-    private void ShowPlayPauseOsd(bool paused)
-    {
-        SubtitleOsdText.Text = paused ? "Paused" : "Play";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
-    }
+    private void ShowPlayPauseOsd(bool paused) => ShowOsd(paused ? "Paused" : "Play");
 
     /// <summary>S63 Soft: OSD "n / total" after previous/next track; display only.</summary>
     private void ShowPlaylistPositionOsd()
@@ -1270,32 +1405,14 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        SubtitleOsdText.Text = $"{_playlist.CurrentIndex + 1} / {_playlist.Items.Count}";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
+        ShowOsd($"{_playlist.CurrentIndex + 1} / {_playlist.Items.Count}");
     }
 
     /// <summary>S64 Soft: OSD "Stopped" after Stop (button/Ctrl+S/MediaStop); display only.</summary>
-    private void ShowStoppedOsd()
-    {
-        SubtitleOsdText.Text = "Stopped";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
-    }
+    private void ShowStoppedOsd() => ShowOsd("Stopped");
 
     /// <summary>S61 Soft: OSD "Frame +1"/"Frame -1" after frame-step key; display only.</summary>
-    private void ShowFrameStepOsd(int delta)
-    {
-        SubtitleOsdText.Text = delta > 0 ? "Frame +1" : "Frame -1";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
-    }
+    private void ShowFrameStepOsd(int delta) => ShowOsd(delta > 0 ? "Frame +1" : "Frame -1");
 
     /// <summary>S23 Soft: Home → Seek(0) via existing Facade Seek.</summary>
     private void SoftSeekHome()
@@ -1305,7 +1422,9 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        _facade.Seek(0);
+        var inputTs = Stopwatch.GetTimestamp();
+        CancelScrub();
+        _facade.Seek(0, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserKey, inputTs));
         ShowSeekOsd(0, _facade.GetDuration());
     }
 
@@ -1317,13 +1436,15 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        var inputTs = Stopwatch.GetTimestamp();
+        CancelScrub();
         var duration = _facade.GetDuration();
         if (duration <= 0)
         {
             return;
         }
 
-        _facade.Seek(duration);
+        _facade.Seek(duration, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserKey, inputTs));
         ShowSeekOsd(duration, duration);
     }
 
@@ -1335,6 +1456,8 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        var inputTs = Stopwatch.GetTimestamp();
+        CancelScrub();
         var duration = _facade.GetDuration();
         if (duration <= 0)
         {
@@ -1343,7 +1466,7 @@ public partial class MainWindow : Window, IPlaybackObserver
 
         var n = Math.Clamp(tenth, 0, 9);
         var target = duration * n / 10.0;
-        _facade.Seek(target);
+        _facade.Seek(target, new SeekTag(_facade.NextSeekSeq(), SeekOrigin.UserKey, inputTs));
         ShowSeekOsd(target, duration);
     }
 
@@ -1429,6 +1552,7 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void ShowError(string message)
     {
+        _audioErrorShown = false;
         SetOpeningSpinner(false);
         ErrorText.Text = message;
         ErrorText.Visibility = Visibility.Visible;
@@ -1480,8 +1604,10 @@ public partial class MainWindow : Window, IPlaybackObserver
                 }
                 else
                 {
-                    Play_Click(sender, e);
-                    ShowPlayPauseOsd(false);
+                    if (TryHandlePlayRequest())
+                    {
+                        ShowPlayPauseOsd(false);
+                    }
                 }
 
                 e.Handled = true;
@@ -1812,6 +1938,7 @@ public partial class MainWindow : Window, IPlaybackObserver
             FullscreenButton.ToolTip = "Fullscreen";
         }
 
+        ApplyWindowBackdrop();
         Dispatcher.BeginInvoke(ResizeRenderHost, DispatcherPriority.Loaded);
         ArmAutoHide();
     }
@@ -1820,60 +1947,413 @@ public partial class MainWindow : Window, IPlaybackObserver
     {
         ToggleTrackFlyout(MediaTrackKind.Subtitle, "Subtitles (engine layer)");
         LoadSubButton.Visibility = Visibility.Visible;
+        AudioSoundSection.Visibility = Visibility.Collapsed;
     }
 
     private void Audio_Click(object sender, RoutedEventArgs e)
     {
         ToggleTrackFlyout(MediaTrackKind.Audio, "Audio tracks");
         LoadSubButton.Visibility = Visibility.Collapsed;
+        AudioSoundSection.Visibility = Visibility.Visible;
+        RefreshAudioSoundSection();
+    }
+
+    private void AudioSoundOption_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_suppressSoundOptionEvent || _facade is null)
+        {
+            return;
+        }
+
+        AudioPreset requested;
+        if (ReferenceEquals(sender, AudioSoundNightOption))
+        {
+            requested = AudioPreset.Night;
+        }
+        else if (ReferenceEquals(sender, AudioSoundDialogueOption))
+        {
+            requested = AudioPreset.Voice;
+        }
+        else if (ReferenceEquals(sender, AudioSoundLoudnessOption))
+        {
+            requested = AudioPreset.Loudness;
+        }
+        else
+        {
+            requested = AudioPreset.Off;
+        }
+
+        if (!_soundPresetFailed && requested == _soundPreset)
+        {
+            return;
+        }
+
+        AudioSoundCurrentText.Text = "적용 중";
+        var effective = _facade.SetSoundPreset(requested);
+        _soundPreset = effective;
+        if (effective == requested)
+        {
+            _soundPresetFailed = false;
+            _audioPrefs = new AudioPrefs(effective);
+            AudioPrefsStore.Persist(_audioPrefs, log: LogAudioPrefs);
+            RefreshAudioSoundSection();
+            ShowOsd(AudioOutputNoticePolicy.FormatPresetOsd(effective));
+        }
+        else
+        {
+            _soundPresetFailed = true;
+            RefreshAudioSoundSection();
+        }
+    }
+
+    private void RefreshAudioSoundSection()
+    {
+        var state = _facade?.GetAudioControlState();
+        var effective = state?.EffectivePreset ?? _soundPreset;
+        var failed = state?.FilterFailed ?? _soundPresetFailed;
+        var unavailable = state?.OutputUnavailable ?? false;
+        var playbackState = state?.PlaybackState ?? PlaybackState.Idle;
+        var hasAudioTrack = state?.HasAudioTrack ?? false;
+
+        _suppressSoundOptionEvent = true;
+        try
+        {
+            AudioSoundOffOption.IsChecked = effective == AudioPreset.Off;
+            AudioSoundNightOption.IsChecked = effective == AudioPreset.Night;
+            AudioSoundDialogueOption.IsChecked = effective == AudioPreset.Voice;
+            AudioSoundLoudnessOption.IsChecked = effective == AudioPreset.Loudness;
+            AudioSoundCurrentText.Text = AudioOutputNoticePolicy.FormatPresetLabel(effective);
+            AudioOutputDeviceText.Text = $"출력: {DeviceNameFormatter.MiddleEllipsis(state?.CurrentOutputDescription)}";
+
+            bool optionsEnabled;
+            string? statusMessage = null;
+            if (unavailable)
+            {
+                optionsEnabled = false;
+                statusMessage = AudioOutputNoticePolicy.UnavailableErrorMessage;
+            }
+            else if (playbackState is PlaybackState.Idle or PlaybackState.Stopped)
+            {
+                optionsEnabled = false;
+                statusMessage = "미디어를 열면 사운드 설정을 바꿀 수 있습니다";
+            }
+            else if (playbackState == PlaybackState.Opening)
+            {
+                optionsEnabled = false;
+            }
+            else if (!hasAudioTrack)
+            {
+                optionsEnabled = false;
+                statusMessage = "오디오 트랙이 없습니다";
+            }
+            else
+            {
+                optionsEnabled = true;
+                if (failed)
+                {
+                    statusMessage = AudioOutputNoticePolicy.PresetFallbackMessage;
+                }
+            }
+
+            AudioSoundOffOption.IsEnabled = optionsEnabled;
+            AudioSoundNightOption.IsEnabled = optionsEnabled;
+            AudioSoundDialogueOption.IsEnabled = optionsEnabled;
+            AudioSoundLoudnessOption.IsEnabled = optionsEnabled;
+
+            if (string.IsNullOrEmpty(statusMessage))
+            {
+                AudioSoundStatusText.Text = string.Empty;
+                AudioSoundStatusText.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                AudioSoundStatusText.Text = statusMessage;
+                AudioSoundStatusText.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            _suppressSoundOptionEvent = false;
+        }
+    }
+
+    public void OnAudioOutputChanged(AudioOutputChange change)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_flyoutKind == MediaTrackKind.Audio && _flyoutState.TrackOpen)
+            {
+                RefreshAudioSoundSection();
+            }
+
+            if (_audioNoticePolicy.Enqueue(change))
+            {
+                _audioNoticeTimer.Stop();
+                _audioNoticeTimer.Start();
+            }
+        });
+    }
+
+    public void OnSoundPresetFallback(AudioPreset requested, AudioPreset effective, SoundPresetFallbackReason reason)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _soundPreset = effective;
+            _soundPresetFailed = true;
+            if (_flyoutKind == MediaTrackKind.Audio && _flyoutState.TrackOpen)
+            {
+                RefreshAudioSoundSection();
+            }
+
+            if (ErrorText.Visibility != Visibility.Visible)
+            {
+                ShowOsd(AudioOutputNoticePolicy.PresetFallbackMessage);
+            }
+        });
+    }
+
+    private void AudioNoticeTimer_Tick(object? sender, EventArgs e)
+    {
+        _audioNoticeTimer.Stop();
+        var decision = _audioNoticePolicy.FlushImmediate(ErrorText.Visibility == Visibility.Visible);
+        switch (decision.Kind)
+        {
+            case AudioNoticeActionKind.ShowErrorText:
+                _audioErrorShown = true;
+                ErrorText.Text = decision.Message ?? AudioOutputNoticePolicy.UnavailableErrorMessage;
+                ErrorText.Visibility = Visibility.Visible;
+                ShowChrome();
+                break;
+            case AudioNoticeActionKind.ClearErrorTextAndShowOsd:
+                if (_audioErrorShown)
+                {
+                    ErrorText.Text = string.Empty;
+                    ErrorText.Visibility = Visibility.Collapsed;
+                    _audioErrorShown = false;
+                }
+
+                if (ErrorText.Visibility != Visibility.Visible && !string.IsNullOrEmpty(decision.Message))
+                {
+                    ShowOsd(decision.Message);
+                }
+
+                break;
+            case AudioNoticeActionKind.ShowOsd:
+                if (ErrorText.Visibility != Visibility.Visible && !string.IsNullOrEmpty(decision.Message))
+                {
+                    ShowOsd(decision.Message);
+                }
+
+                break;
+        }
+
+        if (_flyoutKind == MediaTrackKind.Audio && _flyoutState.TrackOpen)
+        {
+            RefreshAudioSoundSection();
+        }
+    }
+
+    private static void LogAudioPrefs(string level, string code, string detail)
+    {
+        (Application.Current as App)?.Logger?.Log(level, code, detail);
+    }
+
+    private static void LogRenderPrefs(string level, string code, string detail)
+    {
+        (Application.Current as App)?.Logger?.Log(level, code, detail);
+    }
+
+    private void RenderToneMapOption_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_renderUiSync || _facade is null || _closed)
+        {
+            return;
+        }
+
+        ToneMappingMode requested;
+        if (ReferenceEquals(sender, RenderToneMapBt2390Option))
+        {
+            requested = ToneMappingMode.Bt2390;
+        }
+        else if (ReferenceEquals(sender, RenderToneMapSplineOption))
+        {
+            requested = ToneMappingMode.Spline;
+        }
+        else if (ReferenceEquals(sender, RenderToneMapReinhardOption))
+        {
+            requested = ToneMappingMode.Reinhard;
+        }
+        else if (ReferenceEquals(sender, RenderToneMapClipOption))
+        {
+            requested = ToneMappingMode.Clip;
+        }
+        else
+        {
+            requested = ToneMappingMode.Auto;
+        }
+
+        if (!_toneMappingFailed && requested == _requestedToneMapping)
+        {
+            return;
+        }
+
+        _requestedToneMapping = requested;
+        _ = _facade.SetToneMapping(requested);
+        var state = _facade.GetVideoRenderState();
+        _toneMappingFailed = state.ApplyFailed;
+        if (!state.ApplyFailed && state.FallbackReason != ToneMappingFallbackReason.RendererUnsupported)
+        {
+            _renderPrefs = new VideoRenderPrefs(requested);
+            VideoRenderPrefsStore.Persist(_renderPrefs, log: LogRenderPrefs);
+            RefreshRenderSection();
+            ShowOsd(RenderSectionPresenter.FormatOsd(state.EffectiveMode));
+        }
+        else
+        {
+            RefreshRenderSection();
+        }
+    }
+
+    private void RefreshRenderSection()
+    {
+        var state = _facade?.GetVideoRenderState()
+            ?? new VideoRenderState(
+                _requestedToneMapping,
+                _requestedToneMapping,
+                "auto",
+                RendererKind.Unknown,
+                HdrTransferKind.Unknown,
+                OutputTransferKind.Unknown,
+                false,
+                false,
+                ToneMappingFallbackReason.None,
+                _toneMappingFailed,
+                false,
+                PlaybackState.Idle);
+
+        var view = RenderSectionPresenter.Present(state);
+        _renderUiSync = true;
+        try
+        {
+            RenderRendererText.Text = view.RendererText;
+            RenderContentText.Text = view.ContentText;
+            RenderDisplayText.Text = view.DisplayText;
+            RenderProcessingText.Text = view.ProcessingText;
+
+            RenderToneMapAutoOption.IsChecked = state.RequestedMode == ToneMappingMode.Auto;
+            RenderToneMapBt2390Option.IsChecked = state.RequestedMode == ToneMappingMode.Bt2390;
+            RenderToneMapSplineOption.IsChecked = state.RequestedMode == ToneMappingMode.Spline;
+            RenderToneMapReinhardOption.IsChecked = state.RequestedMode == ToneMappingMode.Reinhard;
+            RenderToneMapClipOption.IsChecked = state.RequestedMode == ToneMappingMode.Clip;
+
+            RenderToneMapAutoOption.IsEnabled = view.OptionsEnabled;
+            RenderToneMapBt2390Option.IsEnabled = view.OptionsEnabled;
+            RenderToneMapSplineOption.IsEnabled = view.OptionsEnabled;
+            RenderToneMapReinhardOption.IsEnabled = view.OptionsEnabled;
+            RenderToneMapClipOption.IsEnabled = view.OptionsEnabled;
+
+            if (string.IsNullOrEmpty(view.ReasonText))
+            {
+                RenderReasonText.Text = string.Empty;
+                RenderReasonText.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                RenderReasonText.Text = view.ReasonText;
+                RenderReasonText.Visibility = Visibility.Visible;
+            }
+        }
+        finally
+        {
+            _renderUiSync = false;
+        }
+    }
+
+    public void OnVideoRenderChanged(VideoRenderChange change)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            _toneMappingFailed = change.State.ApplyFailed;
+            if (_flyoutState.MediaInfoOpen)
+            {
+                RefreshRenderSection();
+            }
+        });
+    }
+
+    public void OnToneMappingFallback(ToneMappingMode requested, ToneMappingMode effective, ToneMappingFallbackReason reason)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            if (reason == ToneMappingFallbackReason.SetRejected)
+            {
+                _toneMappingFailed = true;
+            }
+
+            if (_flyoutState.MediaInfoOpen)
+            {
+                RefreshRenderSection();
+            }
+        });
     }
 
     private void CloseTrackFlyout_Click(object sender, RoutedEventArgs e)
     {
-        TrackFlyout.Visibility = Visibility.Collapsed;
+        ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.Close(_flyoutState, FlyoutSlot.Track));
         _flyoutKind = null;
         ArmAutoHide();
     }
 
-    /// <summary>S31 Soft: close TrackFlyout / MediaInfoFlyout if visible. Returns true if any dismissed.</summary>
+    /// <summary>S31 Soft: close TrackFlyout / MediaInfoFlyout / PlaylistPanel if visible. Returns true if any dismissed.</summary>
     private bool SoftTryDismissFlyouts()
     {
-        var dismissed = false;
-        if (TrackFlyout.Visibility == Visibility.Visible)
+        // PC1-F3: also absorb Escape while a flyout/panel is still visible during its close animation.
+        var absorbed = FlyoutMutualExclusionPolicy.ShouldAbsorbEscape(
+            _flyoutState,
+            TrackFlyout.Visibility == Visibility.Visible,
+            MediaInfoFlyout.Visibility == Visibility.Visible,
+            PlaylistPanel.Visibility == Visibility.Visible);
+        if (!absorbed)
         {
-            TrackFlyout.Visibility = Visibility.Collapsed;
-            _flyoutKind = null;
-            dismissed = true;
+            return false;
         }
 
-        if (MediaInfoFlyout.Visibility == Visibility.Visible)
+        if (!_flyoutState.AnyOpen)
         {
-            MediaInfoFlyout.Visibility = Visibility.Collapsed;
-            dismissed = true;
+            return true;
         }
 
-        // S32 Soft: Escape also Soft-closes PlaylistPanel when open (before FS Exit Soft).
-        if (PlaylistPanel.Visibility == Visibility.Visible)
-        {
-            PlaylistPanel.Visibility = Visibility.Collapsed;
-            SideColumn.Width = new GridLength(0);
-            PersistPlaylistPanelPrefs();
-            dismissed = true;
-        }
-
-        if (dismissed)
-        {
-            ArmAutoHide();
-        }
-
-        return dismissed;
+        ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.DismissAll());
+        _flyoutKind = null;
+        ArmAutoHide();
+        return true;
     }
 
     private void ToggleTrackFlyout(MediaTrackKind kind, string title)
     {
-        if (_flyoutKind == kind && TrackFlyout.Visibility == Visibility.Visible)
+        if (_flyoutKind == kind && _flyoutState.TrackOpen)
         {
-            TrackFlyout.Visibility = Visibility.Collapsed;
+            ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.Close(_flyoutState, FlyoutSlot.Track));
             _flyoutKind = null;
             ArmAutoHide();
             return;
@@ -1882,10 +2362,7 @@ public partial class MainWindow : Window, IPlaybackObserver
         _flyoutKind = kind;
         TrackFlyoutTitle.Text = title;
         PopulateTrackList(kind);
-        TrackFlyout.Visibility = Visibility.Visible;
-        PlaylistPanel.Visibility = Visibility.Collapsed;
-        SideColumn.Width = new GridLength(0);
-        PersistPlaylistPanelPrefs();
+        ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.Open(_flyoutState, FlyoutSlot.Track));
         ShowChrome();
         _autoHideTimer.Stop();
     }
@@ -1954,7 +2431,7 @@ public partial class MainWindow : Window, IPlaybackObserver
                     LastOpenDirectoryPrefsStore.Persist(dir);
                 }
             }
-            catch (Exception ex)
+            catch (System.Exception ex)
             {
                 // Soft ignore path/IO failures.
                 (Application.Current as App)?.Logger?.Log("warn", "last_open_dir_persist_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -1967,24 +2444,23 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void Playlist_Click(object sender, RoutedEventArgs e)
     {
-        var open = PlaylistPanel.Visibility != Visibility.Visible;
-        PlaylistPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        SideColumn.Width = open ? new GridLength(300) : new GridLength(0);
+        var open = !_flyoutState.PlaylistOpen;
+        var next = open
+            ? FlyoutMutualExclusionPolicy.Open(_flyoutState, FlyoutSlot.Playlist)
+            : FlyoutMutualExclusionPolicy.Close(_flyoutState, FlyoutSlot.Playlist);
         if (open)
         {
-            TrackFlyout.Visibility = Visibility.Collapsed;
             _flyoutKind = null;
             RefreshPlaylistUi();
+            ApplyFlyoutVisibility(next);
             ShowChrome();
             _autoHideTimer.Stop();
         }
         else
         {
+            ApplyFlyoutVisibility(next);
             ArmAutoHide();
         }
-
-        // S45 Soft: persist PlaylistPanel Visibility Soft (+ SideColumn Width Soft pair).
-        PersistPlaylistPanelPrefs();
     }
 
     private void PlaylistList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -1994,13 +2470,23 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void PlaySelectedPlaylistItem()
     {
-        if (_playlist is null || PlaylistList.SelectedIndex < 0)
+        if (PlaylistList.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        PlayPlaylistItemAt(PlaylistList.SelectedIndex);
+    }
+
+    private void PlayPlaylistItemAt(int index)
+    {
+        if (_playlist is null || index < 0 || index >= _playlist.Items.Count)
         {
             return;
         }
 
         PersistResume();
-        _playlist.PlayAt(PlaylistList.SelectedIndex);
+        _playlist.PlayAt(index);
         SyncCurrentPathFromPlaylist();
         RefreshTransportEnabled();
         RefreshPlaylistUi();
@@ -2099,7 +2585,12 @@ public partial class MainWindow : Window, IPlaybackObserver
             _ => true
         };
 
+        _isDarkTheme = useDark;
         ((App)Application.Current).ApplyColorTheme(useDark);
+        if (_hwndInitialized)
+        {
+            ApplyWindowBackdrop();
+        }
     }
 
     private static bool IsSystemLightTheme()
@@ -2111,7 +2602,7 @@ public partial class MainWindow : Window, IPlaybackObserver
             var value = key?.GetValue("AppsUseLightTheme");
             return value is int i && i == 1;
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             (Application.Current as App)?.Logger?.Log("warn", "system_theme_read_failed", $"{ex.GetType().Name}: {ex.Message}");
             return false;
@@ -2133,9 +2624,10 @@ public partial class MainWindow : Window, IPlaybackObserver
 
     private void ShowChrome()
     {
+        _chromeAnimGen++;
         BottomChrome.Visibility = Visibility.Visible;
-        BottomChrome.Opacity = 1;
         BottomChrome.IsHitTestVisible = true;
+        AnimateOpacity(BottomChrome, 1.0, MotionPolicy.ChromeShowMs, easeOut: true);
     }
 
     private void TryAutoHideChrome()
@@ -2151,23 +2643,268 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        // Opacity-only hide (Blur OFF, no Invalidate spam).
-        BottomChrome.Opacity = 0;
-        BottomChrome.IsHitTestVisible = false;
-        if (WindowStyle == WindowStyle.None)
-        {
-            // S77 F2: fullscreen only; free the Auto row so no bottom band remains.
-            BottomChrome.Visibility = Visibility.Collapsed;
-        }
+        // Phase C-1 G3: pure time-based Opacity fade-out (180ms, 0ms under Reduce Motion).
+        var gen = ++_chromeAnimGen;
+        AnimateOpacity(
+            BottomChrome,
+            0.0,
+            MotionPolicy.ChromeHideMs,
+            easeOut: false,
+            onCompleted: () =>
+            {
+                if (_chromeAnimGen != gen)
+                {
+                    return;
+                }
+
+                BottomChrome.IsHitTestVisible = false;
+                if (WindowStyle == WindowStyle.None)
+                {
+                    // S77 F2: fullscreen only; free the Auto row so no bottom band remains.
+                    BottomChrome.Visibility = Visibility.Collapsed;
+                }
+            });
     }
 
     private bool ShouldPauseAutoHide() =>
         _chromePinned
-        || TrackFlyout.Visibility == Visibility.Visible
-        || PlaylistPanel.Visibility == Visibility.Visible
-        || MediaInfoFlyout.Visibility == Visibility.Visible
+        || _flyoutState.AnyOpen
         || BottomChrome.IsMouseOver
         || ErrorText.Visibility == Visibility.Visible;
+
+    // --- Phase C-1: DWM backdrop, pure Opacity motion, and flyout mutual exclusion ---
+
+    private static void LogUiPrefs(string level, string evt, string detail) =>
+        (Application.Current as App)?.Logger?.Log(level, evt, detail);
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_theme == AppThemeMode.System)
+            {
+                ApplyTheme(_theme);
+            }
+            else if (_hwndInitialized)
+            {
+                ApplyWindowBackdrop();
+            }
+        });
+    }
+
+    // Path-free / PII-free: only logs enum names, OS build, and boolean state flags.
+    private void LogBackdropApplied(EffectiveBackdrop effective)
+    {
+        var detail = $"requested={_uiPrefs.Backdrop} effective={effective} motion={_uiPrefs.Motion}"
+            + $" os_build={Environment.OSVersion.Version.Build} high_contrast={SystemParameters.HighContrast}"
+            + $" fullscreen={WindowStyle == WindowStyle.None}";
+        if (detail == _lastBackdropAppliedLog)
+        {
+            return;
+        }
+
+        _lastBackdropAppliedLog = detail;
+        (Application.Current as App)?.Logger?.Log("info", "backdrop_applied", detail);
+    }
+
+    private void ApplyWindowBackdrop()
+    {
+        var os = Environment.OSVersion.Version;
+        var isFullscreen = WindowStyle == WindowStyle.None;
+        var effective = WindowBackdropPolicy.Resolve(
+            _uiPrefs.Backdrop,
+            os.Major,
+            os.Build,
+            SystemParameters.HighContrast,
+            isFullscreen);
+        var supportsDark = WindowBackdropPolicy.SupportsImmersiveDarkMode(os.Major, os.Build);
+        var supportsBackdrop = WindowBackdropPolicy.SupportsSystemBackdrop(os.Major, os.Build);
+
+        LogBackdropApplied(effective);
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var applied = DwmWindowBackdrop.TryApply(
+            hwnd,
+            _isDarkTheme,
+            supportsDark,
+            effective,
+            supportsBackdrop,
+            out var hresult);
+
+        if (effective != EffectiveBackdrop.None && applied)
+        {
+            Background = Brushes.Transparent;
+            if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } compositionTarget)
+            {
+                compositionTarget.BackgroundColor = Colors.Transparent;
+            }
+
+            BottomChrome.SetResourceReference(Border.BackgroundProperty, "Lumen.Surface.ChromeBackdropBrush");
+            PlaylistPanel.SetResourceReference(Border.BackgroundProperty, "Lumen.Surface.PanelBackdropBrush");
+            return;
+        }
+
+        SetResourceReference(BackgroundProperty, "Lumen.Surface.WindowBrush");
+        BottomChrome.SetResourceReference(Border.BackgroundProperty, "Lumen.Surface.ChromeBrush");
+        PlaylistPanel.SetResourceReference(Border.BackgroundProperty, "Lumen.Surface.RaisedBrush");
+
+        if (effective != EffectiveBackdrop.None && !applied && !_backdropFallbackLogged)
+        {
+            _backdropFallbackLogged = true;
+            (Application.Current as App)?.Logger?.Log(
+                "info",
+                "backdrop_fallback",
+                $"reason=hresult_0x{unchecked((uint)hresult):X8}");
+        }
+    }
+
+    private IEasingFunction? ResolveEase(bool? easeOut)
+    {
+        if (easeOut is null)
+        {
+            return null;
+        }
+
+        var key = easeOut.Value ? "Lumen.Ease.Out" : "Lumen.Ease.In";
+        return TryFindResource(key) as IEasingFunction
+            ?? new CubicEase { EasingMode = easeOut.Value ? EasingMode.EaseOut : EasingMode.EaseIn };
+    }
+
+    private void AnimateOpacity(
+        UIElement element,
+        double toOpacity,
+        int nominalMs,
+        bool? easeOut,
+        Action? onCompleted = null)
+    {
+        var durationMs = MotionPolicy.ResolveDurationMs(
+            nominalMs,
+            _uiPrefs.Motion,
+            SystemParameters.ClientAreaAnimation);
+
+        if (durationMs <= 0)
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            element.Opacity = toOpacity;
+            onCompleted?.Invoke();
+            return;
+        }
+
+        var anim = new DoubleAnimation(toOpacity, new Duration(TimeSpan.FromMilliseconds(durationMs)))
+        {
+            EasingFunction = ResolveEase(easeOut),
+            FillBehavior = FillBehavior.HoldEnd
+        };
+
+        if (onCompleted is not null)
+        {
+            anim.Completed += (_, _) => onCompleted();
+        }
+
+        element.BeginAnimation(UIElement.OpacityProperty, anim, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private void UpdateSeekThumbOpacity()
+    {
+        if (SeekSlider.Template?.FindName("SeekThumb", SeekSlider) is not Thumb thumb)
+        {
+            return;
+        }
+
+        var show = SeekSlider.IsMouseOver || SeekSlider.IsMouseCaptureWithin || SeekSlider.IsKeyboardFocused;
+        AnimateOpacity(thumb, show ? 1.0 : 0.0, MotionPolicy.SeekThumbMs, easeOut: show);
+    }
+
+    private void ApplyFlyoutVisibility(FlyoutVisibilityState next)
+    {
+        var prev = _flyoutState;
+        _flyoutState = next;
+
+        if (next.TrackOpen != prev.TrackOpen)
+        {
+            if (next.TrackOpen)
+            {
+                OpenFadeElement(TrackFlyout, ref _trackFlyoutAnimGen);
+            }
+            else
+            {
+                CloseFadeElement(TrackFlyout, ref _trackFlyoutAnimGen);
+            }
+        }
+
+        if (next.MediaInfoOpen != prev.MediaInfoOpen)
+        {
+            if (next.MediaInfoOpen)
+            {
+                OpenFadeElement(MediaInfoFlyout, ref _mediaInfoAnimGen);
+            }
+            else
+            {
+                CloseFadeElement(MediaInfoFlyout, ref _mediaInfoAnimGen);
+            }
+        }
+
+        if (next.PlaylistOpen != prev.PlaylistOpen)
+        {
+            if (next.PlaylistOpen)
+            {
+                SideColumn.Width = new GridLength(300);
+                OpenFadeElement(PlaylistPanel, ref _playlistAnimGen);
+            }
+            else
+            {
+                CloseFadeElement(PlaylistPanel, ref _playlistAnimGen, onCollapsed: () =>
+                {
+                    SideColumn.Width = new GridLength(0);
+                });
+            }
+
+            PersistPlaylistPanelPrefs();
+        }
+    }
+
+    private void OpenFadeElement(UIElement element, ref int animGen)
+    {
+        animGen++;
+        if (element.Visibility != Visibility.Visible)
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            element.Opacity = 0;
+            element.Visibility = Visibility.Visible;
+        }
+
+        AnimateOpacity(element, 1.0, MotionPolicy.FlyoutOpenMs, easeOut: true);
+    }
+
+    private void CloseFadeElement(UIElement element, ref int animGen, Action? onCollapsed = null)
+    {
+        var gen = ++animGen;
+        if (element.Visibility != Visibility.Visible)
+        {
+            onCollapsed?.Invoke();
+            return;
+        }
+
+        // Capture generation check via element tag/closure so rapid reopen cancels collapse.
+        AnimateOpacity(
+            element,
+            0.0,
+            MotionPolicy.FlyoutCloseMs,
+            easeOut: false,
+            onCompleted: () =>
+            {
+                var currentGen = ReferenceEquals(element, TrackFlyout) ? _trackFlyoutAnimGen
+                    : ReferenceEquals(element, MediaInfoFlyout) ? _mediaInfoAnimGen
+                    : _playlistAnimGen;
+                if (currentGen != gen)
+                {
+                    return;
+                }
+
+                element.Visibility = Visibility.Collapsed;
+                onCollapsed?.Invoke();
+            });
+    }
 
     private void ArmAutoHide()
     {
@@ -2216,15 +2953,17 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        RefreshPlaylistUi();
+        _flyoutState = FlyoutMutualExclusionPolicy.Open(_flyoutState, FlyoutSlot.Playlist);
+        PlaylistPanel.Opacity = 1;
         PlaylistPanel.Visibility = Visibility.Visible;
         SideColumn.Width = new GridLength(300);
-        RefreshPlaylistUi();
         ShowChrome();
         _autoHideTimer.Stop();
     }
 
     private void PersistPlaylistPanelPrefs() =>
-        PlaylistPanelPrefsStore.Persist(PlaylistPanel.Visibility == Visibility.Visible);
+        PlaylistPanelPrefsStore.Persist(_flyoutState.PlaylistOpen);
 
     // --- S38 Topmost prefs Soft ---
 
@@ -2278,15 +3017,32 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        if (!PlaylistPrefsStore.TryLoad(out var paths, out _))
+        if (!PlaylistPrefsStore.TryLoad(out var paths, out var savedIndex))
         {
             return;
+        }
+
+        var existsCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        bool Keep(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            if (!existsCache.TryGetValue(path, out var exists))
+            {
+                exists = System.IO.File.Exists(path);
+                existsCache[path] = exists;
+            }
+
+            return exists;
         }
 
         _playlist.Clear();
         foreach (var path in paths)
         {
-            if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path))
+            if (!Keep(path))
             {
                 // Soft skip missing / blank paths — no auto Open/Play.
                 continue;
@@ -2295,7 +3051,9 @@ public partial class MainWindow : Window, IPlaybackObserver
             _playlist.Add(path);
         }
 
-        // Soft: restore list only (Architecture). Do not PlayAt/Open.
+        // A1: restore selection index only — never Open or auto-play.
+        var restoredIndex = PlaylistRestoreMap.MapIndex(paths, savedIndex, Keep);
+        _playlist.RestoreCurrent(restoredIndex);
         RefreshPlaylistUi();
         RefreshTransportEnabled();
     }
@@ -2322,9 +3080,10 @@ public partial class MainWindow : Window, IPlaybackObserver
     }
 
     /// <summary>S8 Soft: queue resume position; seek only after first frame (opening race).</summary>
-    private void ArmPendingResume(string path)
+    private void ArmPendingResume(string path, SeekOrigin origin = SeekOrigin.Resume)
     {
         _pendingResumeSeconds = null;
+        _pendingResumeOrigin = origin;
         if (_resume is null || string.IsNullOrWhiteSpace(path) || !_resume.TryLoad(path, out var pos) || pos < 1)
         {
             return;
@@ -2340,8 +3099,9 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
+        var origin = _pendingResumeOrigin;
         _pendingResumeSeconds = null;
-        _facade.Seek(pos);
+        _facade.Seek(pos, new SeekTag(_facade.NextSeekSeq(), origin, 0));
         StatusText.Text = $"Resumed at {FormatTime(pos, true)}";
     }
 
@@ -2355,9 +3115,42 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        OpeningSpinner.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        OpeningSpinner.Opacity = visible ? 0.9 : 0;
-        OpeningSpinner.IsIndeterminate = visible;
+        var gen = ++_spinnerAnimGen;
+        if (visible)
+        {
+            if (OpeningSpinner.Visibility != Visibility.Visible)
+            {
+                OpeningSpinner.BeginAnimation(UIElement.OpacityProperty, null);
+                OpeningSpinner.Opacity = 0;
+                OpeningSpinner.Visibility = Visibility.Visible;
+            }
+
+            OpeningSpinner.IsIndeterminate = true;
+            AnimateOpacity(OpeningSpinner, 0.9, MotionPolicy.FastMs, easeOut: true);
+            return;
+        }
+
+        if (OpeningSpinner.Visibility != Visibility.Visible)
+        {
+            OpeningSpinner.IsIndeterminate = false;
+            return;
+        }
+
+        AnimateOpacity(
+            OpeningSpinner,
+            0.0,
+            MotionPolicy.FastMs,
+            easeOut: false,
+            onCompleted: () =>
+            {
+                if (_spinnerAnimGen != gen)
+                {
+                    return;
+                }
+
+                OpeningSpinner.Visibility = Visibility.Collapsed;
+                OpeningSpinner.IsIndeterminate = false;
+            });
     }
 
     public void OnFirstFrame()
@@ -2378,6 +3171,9 @@ public partial class MainWindow : Window, IPlaybackObserver
             ArmAutoHide();
             ApplyPendingResumeAtFirstFrame();
             SoftUpdateWindowTitle();
+#if DMP_DIAG
+            (Application.Current as App)?.DiagSeek?.Start();
+#endif
         });
     }
 
@@ -2392,7 +3188,7 @@ public partial class MainWindow : Window, IPlaybackObserver
                 Title = $"{name} - Desktop Media Player";
             }
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             (Application.Current as App)?.Logger?.Log("warn", "window_title_update_failed", $"{ex.GetType().Name}: {ex.Message}");
         }
@@ -2403,6 +3199,10 @@ public partial class MainWindow : Window, IPlaybackObserver
         Dispatcher.Invoke(() =>
         {
             StatusText.Text = $"State: {state}";
+            if (state == PlaybackState.Opening)
+            {
+                _durationSeconds = 0;
+            }
             SetOpeningSpinner(state == PlaybackState.Opening);
 
             if (state is PlaybackState.Playing or PlaybackState.Opening or PlaybackState.Paused)
@@ -2430,6 +3230,16 @@ public partial class MainWindow : Window, IPlaybackObserver
             var playing = state == PlaybackState.Playing;
             if (TryFindResource(playing ? "Lumen.Icon.Pause" : "Lumen.Icon.Play") is Geometry icon) PlayButton.Content = icon;
             PlayButton.ToolTip = playing ? "Pause" : "Play";
+            if (state == PlaybackState.Playing)
+            {
+                _audioNoticePolicy.MarkFirstMediaLoaded();
+            }
+
+            if (_flyoutKind == MediaTrackKind.Audio && _flyoutState.TrackOpen)
+            {
+                RefreshAudioSoundSection();
+            }
+
             RefreshTransportEnabled();
             RefreshPlaylistUi();
             SyncMuteFromEngine();
@@ -2476,14 +3286,7 @@ public partial class MainWindow : Window, IPlaybackObserver
     }
 
     /// <summary>S62 Soft: OSD "Screenshot → file" after screenshot save; display only.</summary>
-    private void ShowScreenshotOsd(string path)
-    {
-        SubtitleOsdText.Text = $"Screenshot → {Path.GetFileName(path)}";
-        SubtitleOsdText.Opacity = 1;
-        _osdShownUtc = DateTime.UtcNow;
-        _osdFadeTimer.Stop();
-        _osdFadeTimer.Start();
-    }
+    private void ShowScreenshotOsd(string path) => ShowOsd($"Screenshot → {Path.GetFileName(path)}");
 
     private void Screenshot_Click(object sender, RoutedEventArgs e)
     {
@@ -2515,7 +3318,7 @@ public partial class MainWindow : Window, IPlaybackObserver
                     LastOpenDirectoryPrefsStore.Persist(dir);
                 }
             }
-            catch (Exception ex)
+            catch (System.Exception ex)
             {
                 // Soft ignore path/IO failures.
                 (Application.Current as App)?.Logger?.Log("warn", "last_open_dir_persist_failed", $"{ex.GetType().Name}: {ex.Message}");
@@ -2534,9 +3337,9 @@ public partial class MainWindow : Window, IPlaybackObserver
             return;
         }
 
-        if (MediaInfoFlyout.Visibility == Visibility.Visible)
+        if (_flyoutState.MediaInfoOpen)
         {
-            MediaInfoFlyout.Visibility = Visibility.Collapsed;
+            ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.Close(_flyoutState, FlyoutSlot.MediaInfo));
             ArmAutoHide();
             return;
         }
@@ -2549,19 +3352,25 @@ public partial class MainWindow : Window, IPlaybackObserver
             "Video: " + (info.VideoCodec ?? "-") + " " + info.Width + "x" + info.Height + "\n" +
             "Audio: " + (info.AudioCodec ?? "-") + "\n" +
             "Duration: " + FormatTime(info.DurationSeconds, info.DurationSeconds > 0);
-        MediaInfoFlyout.Visibility = Visibility.Visible;
+        RefreshRenderSection();
+        _flyoutKind = null;
+        ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.Open(_flyoutState, FlyoutSlot.MediaInfo));
         ShowChrome();
         _autoHideTimer.Stop();
     }
 
     private void CloseInfo_Click(object sender, RoutedEventArgs e)
     {
-        MediaInfoFlyout.Visibility = Visibility.Collapsed;
+        ApplyFlyoutVisibility(FlyoutMutualExclusionPolicy.Close(_flyoutState, FlyoutSlot.MediaInfo));
         ArmAutoHide();
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        _closed = true;
+#if DMP_DIAG
+        (Application.Current as App)?.DiagSeek?.Stop();
+#endif
         WindowBoundsStore.Persist(this);
         PersistVolumePrefs();
         PersistThemePrefs();
@@ -2570,16 +3379,27 @@ public partial class MainWindow : Window, IPlaybackObserver
         PersistTopmostPrefs();
         PersistPlaylistPrefs();
         PersistResume();
+        CancelScrub();
+        if (_userPreferenceSubscribed)
+        {
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            _userPreferenceSubscribed = false;
+        }
+
         _positionTimer.Stop();
         _autoHideTimer.Stop();
-        _osdFadeTimer.Stop();
+        _osdHoldTimer.Stop();
+        _audioNoticeTimer.Stop();
+        _audioNoticePolicy.ResetPending();
         SetOpeningSpinner(false);
         try
         {
             _facade?.RenderHost?.Detach();
+            _facade?.RemoveRenderObserver(this);
+            _facade?.RemoveAudioObserver(this);
             _facade?.RemoveObserver(this);
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             // ignore
             (Application.Current as App)?.Logger?.Log("warn", "window_teardown_failed", $"{ex.GetType().Name}: {ex.Message}");

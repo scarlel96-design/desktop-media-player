@@ -80,6 +80,14 @@ public sealed class MinimalPlaylistService : IPlaylistService
         }
     }
 
+    public void RestoreCurrent(int index)
+    {
+        lock (_items)
+        {
+            _currentIndex = index >= 0 && index < _items.Count ? index : -1;
+        }
+    }
+
     public void PlayAt(int index)
     {
         string path;

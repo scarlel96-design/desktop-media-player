@@ -14,7 +14,8 @@ internal static class MpvEventIds
     public const int EndFile = 7;
     public const int FileLoaded = 8;
     public const int Idle = 11;
-    public const int VideoReconfig = 13;
+    public const int VideoReconfig = 17;
+    public const int Seek = 20;
     public const int PlaybackRestart = 21;
     public const int PropertyChange = 22;
 }
@@ -48,8 +49,17 @@ internal struct MpvEventProperty
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct MpvEventStartFile
+{
+    public long playlist_entry_id;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct MpvEventEndFile
 {
     public int reason;
     public int error;
+    public long playlist_entry_id;
+    public long playlist_insert_id;
+    public int playlist_insert_num_entries;
 }
