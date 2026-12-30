@@ -398,3 +398,10 @@ Status: NEW LOCK HALT until Oct 28 reset (USAGE-HALT-20261022-2207 ACTIVE); PR #
   - 명세서 원문 및 각 봇 분석 산출물: `UNRECEIVED`.
 - **기술조사 Radar 상태 (총괄 봇에 따름, 원문 증거 `UNRECEIVED`):** 마지막 성공 `2026-12-29 10:18 KST`, 다음 예정 `2027-01-01 10:09 KST`, 중요 변경 없음.
 - **원격 상태:** `docs/sec-builds-20261110` 원격 `19f61c67924585a23e63ceeb961381ec00e36f5a` (`2026-12-30 22:03 KST` `ls-remote` 직접 확인). 로컬 `ea3d045a` 및 본 커밋은 push 미실행 — 검수 PASS 및 총괄 승인 후 단일 explicit-refspec 일반 push(`--no-tags`, no force) 예정.
+
+### 2026-12-30 22:08 KST — `19f61c67..5cbd49bb` 검수 결과(`CONDITIONAL PASS`) 반영 append-only 정정(D1·D2)
+- **검수 보고서:** `/workspace/evidence/criteria/DOCS_PUSH_review_5cbd49b_20261230.txt` (`769e1222d555618a9f4f9da703f3cb09082d735e05a1b34b706988fec6783dd6`, SUMS `/workspace/evidence/criteria/DOCS_PUSH_review_5cbd49b_20261230.SHA256SUMS` `ce175c4b9aa57da72d6334c824f0e7b81b9d1c8248045b85c48387abbb966938`, `sha256sum -c` OK; 판정 `CONDITIONAL PASS`, Low 2건 D1·D2 / Info 1건 D3).
+- **D1 정정 (v2.0 명세서 원문 수신 상태):** `5cbd49bb`의 "명세서 원문 및 각 봇 분석 산출물: `UNRECEIVED`" 중 명세서 원문 부분을 정정한다. 원문은 `/workspace/shared-handoff/USER-UIUX-REVIEW-20261224-2334.md` (`c77938a6187cb9766aac5c317d8f75e31d76855f9b0d6506c7ec7f8d4a7fe1d8`, 31227바이트, 파일 시각 `2026-12-24 23:34:23 KST`, 비서 직접 실측)로 존재한다. `UNRECEIVED`는 수석 엔지니어 봇·UI·UX 봇·기술조사 봇의 분석 산출물에만 해당한다.
+- **D2 정정 (`ea3d045a` 생성 시점):** `5cbd49bb`의 "`ea3d045a`는 유지·확정 선언 직전에 생성" 표현을 정정한다. `ea3d045a` 커밋 시각은 `2026-12-25 10:29:42 KST`(비서 실측)이며, 총괄 봇의 HALT 유지·확정 선언 시각은 `10:29:34 KST`(검수 봇 실측에 따름)로 선언 **8초 후** 생성되었다. 해당 커밋은 선언 메시지 수신 전 시작한 체크포인트 기록이며 내용은 사용량 관측·직전 push 기록에 한정된다.
+- **D3 (Info, 정정 불요):** 2026-12-24 20:30 KST 기록의 "잔여 10% 도달 시에만 안전 중단" 방침과 달리 실제 HALT는 `2026-12-24 22:49 KST`(총괄 봇에 따름)에 시작되었음을 참고로 남긴다.
+- **상태:** 로컬 append-only 정정 커밋(push 미실행). `19f61c67..HEAD`(3커밋) 재검수 PASS 및 총괄 승인 후 push 예정.
